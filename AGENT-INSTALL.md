@@ -7,7 +7,7 @@
 | 项 | 值 |
 |---|---|
 | 包版本 | `0.6.1`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
-| 安装源 | 本文件所在的目录 = 插件树本身，同时是 **Git 仓库的子目录**（`hermes plugins install` 可直接装，见 §3.1）；本说明书随插件一起装进去 |
+| 安装源 | 本文件所在的目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装，见 §3.1）；本说明书随插件一起装进去 |
 | 安装目标 | `<HERMES_HOME>/plugins/model-audit/` |
 | 派生目标 | 无。本插件**没有桌面半**（不在桌面端 App 里加 UI）；页面由仪表盘的插件机制直接加载 |
 | 要改的配置 | `<HERMES_HOME>/config.yaml` 的 `plugins.enabled`（用 CLI 改，别手编 YAML） |
@@ -21,7 +21,7 @@
 
 - `<HERMES_HOME>` / `$HH` = Hermes 主目录（获取办法见 §2.0，别猜路径）。
 - `<本目录>` = 你手上这份材料的目录（`AGENT-INSTALL.md` 所在目录）= **插件树本身**：要装进 `$HH/plugins/model-audit/` 的就是它。
-- `<仓库根目录>` = 包含本目录的那个 Git 仓库的根（`model-audit/` 是它的子目录）——本地 Git 安装命令要用到它。
+- `<仓库根目录>` = 本目录（独立仓库根）——本地 Git 安装命令要用到它。
 - `$VENV` = Hermes 自带 venv 的 python（Windows：`$HH\hermes-agent\venv\Scripts\python.exe`；macOS/Linux：`$HH/hermes-agent/venv/bin/python`）。
 - `$NODE` = 任一 node ≥ 18（Windows 可用 Hermes 自带的那份：`$HH\node\node.exe`；macOS/Linux 用系统 `node` 即可）。
 
@@ -95,7 +95,7 @@ requires_hermes: ">=0.21.6"
    且本包依赖的每个符号在该 tag 上逐一做过**存在性验证**；全量端到端实测版本是 v0.22.2，v0.23.1 于 2026-11-11 复核通过（见 `plugin.yaml` 注释）。
 - **版本配对由发布方掌握**：每个插件 release（git tag）声明自己需要的 `requires_hermes`；
   使用者按需选 release。升级插件**不会**改动任何 Hermes 组件，只做拦截与提示。
-- **装指定版本**：`hermes plugins install linkaixiang4883/hermes-plugins/model-audit --ref <40 位 commit SHA>`
+- **装指定版本**：`hermes plugins install linkaixiang4883/model-audit --ref <40 位 commit SHA>`
   —— ⚠️ `--ref` **只接受完整 commit SHA，不接受 tag 名**（拿 tag 的 SHA：`git rev-list -n1 <tag>`）。
   官方 catalog 会同时记 `sha` + `pin`(tag)，是版本锁定最省事的路子。
 
@@ -113,24 +113,24 @@ requires_hermes: ">=0.21.6"
 **从 GitHub（或任何 git 托管）**：
 
 ```bash
-hermes plugins install linkaixiang4883/hermes-plugins/model-audit --enable     # owner/repo 简写；也接受完整 URL / GitHub tree URL
+hermes plugins install linkaixiang4883/model-audit --enable     # owner/repo 简写；也接受完整 URL / GitHub tree URL
 ```
 
-**从本地源码目录**（仓库已下载/解压到本机；本目录就是该仓库的子目录 `model-audit/`）：
+**从本地源码目录**（仓库已下载/解压到本机；本目录就是仓库根）：
 
 ```powershell
 # Windows（pwsh）——Windows 上 file:// 必须写成两斜杠 file://C:/…
 # （RFC 的三斜杠 file:///C:/… 会被 git 解析成 /C:/… 后失败，实测如此）
-$repo = '<仓库根目录绝对路径，如 /repo/hermes-plugins>'
-hermes plugins install "file://$repo#model-audit" --enable
+$repo = '<仓库根目录绝对路径，如 /repo/model-audit>'
+hermes plugins install "file://$repo" --enable
 ```
 
 ```bash
 # macOS / Linux
-hermes plugins install "file://<仓库根目录绝对路径>#model-audit" --enable
+hermes plugins install "file://<仓库根目录绝对路径>" --enable
 ```
 
-命令做的事：clone 到临时目录 → 取 `model-audit/` 子目录 → 装进 `$HH/plugins/model-audit/` → 写 `plugins.enabled`
+命令做的事：clone 到临时目录 → 把仓库根装进 `$HH/plugins/model-audit/` → 写 `plugins.enabled`
 → 记录来源（以后 `hermes plugins update model-audit` 可更新）。
  成功标志：`✓ Plugin model-audit enabled.`（必需）。`Restart the gateway for the plugin to take effect` 只在有 gateway 时可能出现，缺失不算失败；重启按 §3.4 自己判断。
 
@@ -412,7 +412,7 @@ rm -rf "$HH/plugins/model-audit"
 
 ## 附录 A：文件清单与校验和
 
-安装完在 `$HH/plugins/model-audit/` 下应恰好是这 10 个文件 + 两份文档 `AGENT-INSTALL.md`、`CHANGELOG.md`（文档不参与校验；`__pycache__/` 是运行期产物；`data/` 只在从 ≤0.3.0 升级时出现，且只剩 `*.migrated` 退场文件）：
+安装完在 `$HH/plugins/model-audit/` 下应恰好是这 13 个文件（含仓库根 `README.md` / `.gitignore` / `.gitattributes`） + 两份文档 `AGENT-INSTALL.md`、`CHANGELOG.md`（文档不参与校验；`__pycache__/` 是运行期产物；`data/` 只在从 ≤0.3.0 升级时出现，且只剩 `*.migrated` 退场文件）：
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
@@ -426,6 +426,9 @@ rm -rf "$HH/plugins/model-audit"
 | `tests/test_agent_half.py` | 6565 | `6b40bd5129dc7ab66d0370403069dc39123f4baa6619979f3c83da49758c4269` |
 | `tests/test_plugin_api.py` | 15676 | `cbb6d188801bab19635297e9d3d342b2173644ea9b4b7d37439894d7b9d2aac7` |
 | `tests/smoke.mjs` | 18730 | `cc8fb56f29a59e2fa1485d13fe7534193cb20ee6457814cc2402ef983b308dd3` |
+| `README.md` | 905 | `e8b10a3dc3e15b8dd2c97afa466542544f6a414948a9d516098549af81b6278a` |
+| `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
+| `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
 
 自查（可选）：
 
@@ -447,8 +450,8 @@ changes (fail-open in-memory wrap).
 
 Install (agent-executed):
 
-1. Standard install: `hermes plugins install linkaixiang4883/hermes-plugins/model-audit --enable` (GitHub) or, from a local checkout,
-   `hermes plugins install "file://<repo-root>#model-audit" --enable` (on Windows the file URL must be `file://C:/…`, two slashes).
+1. Standard install: `hermes plugins install linkaixiang4883/model-audit --enable` (GitHub) or, from a local checkout,
+   `hermes plugins install "file://<repo-root>" --enable` (on Windows the file URL must be `file://C:/…`, two slashes).
    Manual copy still works as the offline fallback.
 2. `hermes plugins enable model-audit` (needed for the Python backend to be imported).
 3. Ask the user to fully restart the dashboard-bearing backend (desktop app / `hermes dashboard`).
