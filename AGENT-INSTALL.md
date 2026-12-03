@@ -412,7 +412,7 @@ rm -rf "$HH/plugins/model-audit"
 
 ## 附录 A：文件清单与校验和
 
-安装完在 `$HH/plugins/model-audit/` 下应恰好是这 13 个文件（含仓库根 `README.md` / `.gitignore` / `.gitattributes`） + 两份文档 `AGENT-INSTALL.md`、`CHANGELOG.md`（文档不参与校验；`__pycache__/` 是运行期产物；`data/` 只在从 ≤0.3.0 升级时出现，且只剩 `*.migrated` 退场文件）：
+安装完在 `$HH/plugins/model-audit/` 下应恰好是这 14 个文件（含仓库根 `README.md` / `.gitignore` / `.gitattributes`） + 两份文档 `AGENT-INSTALL.md`、`CHANGELOG.md`（文档不参与校验；`__pycache__/` 是运行期产物；`data/` 只在从 ≤0.3.0 升级时出现，且只剩 `*.migrated` 退场文件）：
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
@@ -429,6 +429,7 @@ rm -rf "$HH/plugins/model-audit"
 | `README.md` | 905 | `e8b10a3dc3e15b8dd2c97afa466542544f6a414948a9d516098549af81b6278a` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
+| `AGENTS.md` | 1646 | `55f016010cbf05562afdd3b9545379a4196bd5977a56fa54710d588883b2b8dd` |
 
 自查（可选）：
 
