@@ -1,8 +1,8 @@
 /**
  * model-audit —— 桌面半：模型对账概览（纯 ESM、无构建、无 JSX）。
  *
- * 1.0 redesign 默认没有插件 status bar，所以这里用 rail 页面（ROUTES_AREA +
- * SIDEBAR_NAV_AREA）而不是芯片。数据全部来自本插件已有 REST：
+ * 对账信息量比底部芯片大，所以使用 rail 页面（ROUTES_AREA + SIDEBAR_NAV_AREA）；
+ * 这不代表 1.0 不显示插件 statusbar。数据全部来自本插件已有 REST：
  *   GET /api/plugins/model-audit/{health,summary,perf}
  * 不新增后端契约，也不改 agent 半的采集逻辑。
  */

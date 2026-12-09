@@ -9,7 +9,7 @@ hermes plugins install linkaixiang4883/model-audit --enable
 ```
 
 - 要求 Hermes `>=0.21.6`。
-- 安装后重启 `hermes dashboard`（页面 + 后端）与 agent 承载进程。
+- 新启用时仪表盘页/后端可热挂载；改了已挂载的 `plugin_api.py` / `manifest.api` 才需重启 dashboard。agent 半仍要新的承载进程。
 - 从本地源码安装：`hermes plugins install "file://C:/path/to/model-audit" --enable`（Windows 上 `file://` 必须两斜杠）。
 
 ## 文档

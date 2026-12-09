@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 包版本 | `0.7.2`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
+| 包版本 | `0.7.3`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
 | 安装源 | 本文件所在的目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装，见 §3.1）；本说明书随插件一起装进去 |
 | 安装目标 | `<HERMES_HOME>/plugins/model-audit/` |
 | 派生目标 | 桌面半 `desktop/plugin.js`（1.0 redesign 的 rail「模型对账」页，含 TTFT / 总耗时 p50/p95 竖向柱状图；统一包桌面半为 opt-in）；仪表盘页面仍由仪表盘插件机制加载 |
@@ -40,7 +40,7 @@
 | 半边 | 文件 | 作用 | 生效条件 |
 |---|---|---|---|
 | agent 半（**服务端**） | `__init__.py` + `model_audit_core.py` | 运行时给核心的 served-model 采集**包一层响应钩子**（白名单响应头按 session 暂存），并在 `post_api_request` hook 里把原始事实落库；**唯一负责建库 / 迁移**（register 时 `ensure_db`，幂等 + busy 重试）。库在 `$HH/plugin-data/model-audit/`（0.4.0 起） | agent/gateway 进程重启后 |
-| 后端半（**客户端**） | `dashboard/plugin_api.py` | FastAPI 路由 `/api/plugins/model-audit/{health,rows,summary,approvals,settings,builtin,maintenance/prune}`；**只读探测 `schema_ready`，不建库、不改 schema**——库未就绪时读接口返回空结果 + `initialized:false`，写接口 503（绝不 500），单写者 ⇒ 无跨半竞态 | 该插件进 `plugins.enabled` **且** 承载仪表盘的后端进程重启 |
+| 后端半（**客户端**） | `dashboard/plugin_api.py` | FastAPI 路由 `/api/plugins/model-audit/{health,rows,summary,perf,approvals,settings,builtin,maintenance/prune}`；**只读探测 `schema_ready`，不建库、不改 schema**——库未就绪时读接口返回空结果 + `initialized:false`，写接口 503（绝不 500），单写者 ⇒ 无跨半竞态 | 该插件进 `plugins.enabled` **且** 承载仪表盘的后端进程重启 |
 | 页面半 | `dashboard/dist/index.js` | 仪表盘页（对账 / 分组统计 / 性能 / 认可管理 四视图） | 仪表盘刷新即加载 |
 
 **它不做什么**（边界写死，别多做也别担心）：
@@ -73,7 +73,7 @@ hermes config env-path      # 例：C:\Users\<you>\AppData\Local\hermes\.env
 
 | # | 条件 | 怎么核对 | 不满足怎么办 |
 |---|---|---|---|
-| 1 | Hermes Agent **v0.21.6+**（见 §2.2） | `hermes --version`（本包在 **v0.22.2** 端到端实测通过；v0.21.6 是所依赖符号的最早正式 release） | 先升级 Hermes 再装。版本不对会被清单硬门**干净拦下**（`requires hermes >=0.21.6, running …`），不是崩溃 |
+| 1 | Hermes Agent **v0.21.6+**（见 §2.2） | `hermes --version`（本包在 **v0.23.1**（2026-11-11）与 **v1.0.0**（2026-12-09，`meta.patch_ok=1`、`calls` 持续增长）复核通过；v0.21.6 是所依赖符号的最早正式 release） | 先升级 Hermes 再装。版本不对会被清单硬门**干净拦下**（`requires hermes >=0.21.6, running …`），不是崩溃 |
 | 2 | **核心采集符号存在** | Windows：`& "$HH\hermes-agent\venv\Scripts\python.exe" -c "from agent import served_model as sm; print(callable(getattr(sm,'install_served_model_capture',None)))"`；macOS/Linux：`"$HH/hermes-agent/venv/bin/python" -c "from agent import served_model as sm; print(callable(getattr(sm,'install_served_model_capture',None)))"` → 期望 `True` | `False`：插件能装、页面能开，但**采不到数**（全「—无信号」）→ 先升级 Hermes |
 | 3 | 会话库存在（否则标题列只显示会话 id） | `test -f "$HH/state.db" && echo yes`（Windows：`Test-Path "$HH\state.db"`） | 可继续；标题列会是空/退化 |
 | 4 | 有仪表盘入口（页面长在那里） | `hermes dashboard --status`；没在跑就 `hermes dashboard`（默认 <http://127.0.0.1:9119/>） | 先请用户把仪表盘跑起来；数据照采，但看不到页面 |
@@ -92,12 +92,11 @@ requires_hermes: ">=0.21.6"
   `hermes plugins list` / `doctor` 里（`requires hermes >=0.21.6, running X.Y.Z`）——
   不会出现「装上了但满屏无信号」这种糊涂状态。
 - **依据**：`v0.21.6` 是本仓库最早的**正式** release tag（`v0.21.3/4/5` 从未正式发布），
-   且本包依赖的每个符号在该 tag 上逐一做过**存在性验证**；全量端到端实测版本是 v0.22.2，v0.23.1 于 2026-11-11 复核通过（见 `plugin.yaml` 注释）。
-- **版本配对由发布方掌握**：每个插件 release（git tag）声明自己需要的 `requires_hermes`；
-  使用者按需选 release。升级插件**不会**改动任何 Hermes 组件，只做拦截与提示。
+   且本包依赖的每个符号在该 tag 上逐一做过**存在性验证**；v0.23.1 于 2026-11-11、v1.0.0 于 2026-12-09 复核通过（`patch_ok=1`、`calls` 持续增长；见 `plugin.yaml` 注释）。
+- **版本配对由发布方掌握**：每次发布是独立仓库 `main` 上的一个提交（本仓不打 tag），`requires_hermes` 随该提交的 `plugin.yaml` 走。升级插件**不会**改动任何 Hermes 组件，只做拦截与提示。
 - **装指定版本**：`hermes plugins install linkaixiang4883/model-audit --ref <40 位 commit SHA>`
   —— ⚠️ `--ref` **只接受完整 commit SHA，不接受 tag 名**（拿 tag 的 SHA：`git rev-list -n1 <tag>`）。
-  官方 catalog 会同时记 `sha` + `pin`(tag)，是版本锁定最省事的路子。
+  `--ref` 用完整 commit SHA 固定版本；本仓不是官方 catalog 条目，不要假设存在 tag 或 pin。
 
 
 ---
@@ -146,7 +145,7 @@ hermes plugins install "file://<仓库根目录绝对路径>" --enable
 ```
 <HERMES_HOME>/plugins/model-audit/
 ├── AGENT-INSTALL.md             # 本说明书（随插件走；不参与附录 A 校验）
-├── plugin.yaml                  # 清单：name=model-audit, version=0.7.2, provides_hooks=[post_api_request]
+├── plugin.yaml                  # 清单：name=model-audit, version=0.7.3, provides_hooks=[post_api_request]
 ├── __init__.py                  # agent 半（响应钩子 + post_api_request 落库）
 ├── model_audit_core.py          # 共享核心（判定 / 认可 / 标题只读 / 清理 / 分组）
 ├── dashboard/
@@ -169,7 +168,7 @@ Windows PowerShell（7+）：
 $HH = Split-Path -Parent (hermes config path)
 $dst = Join-Path $HH 'plugins\model-audit'
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
-Copy-Item -Recurse -Force '<本目录>\*' $dst
+tar -C '<本目录>' --exclude=.git --exclude=data --exclude=__pycache__ -cf - . | tar -C $dst -xf -
 Get-ChildItem -Recurse -File $dst | Select-Object -ExpandProperty FullName
 ```
 
@@ -178,11 +177,11 @@ macOS / Linux：
 ```bash
 HH="$(dirname "$(hermes config path)")"
 mkdir -p "$HH/plugins/model-audit"
-cp -R "<本目录>/." "$HH/plugins/model-audit/"
+tar -C "<本目录>" --exclude=.git --exclude=data --exclude=__pycache__ -cf - . | tar -C "$HH/plugins/model-audit" -xf -
 find "$HH/plugins/model-audit" -type f
 ```
 
-**幂等**：目标已存在就覆盖（`Copy-Item -Force` / `cp -R`）——更新同版本/新版本都用同一条命令。
+**幂等**：目标已存在就覆盖；显式排除 `.git`（submodule 的 `.git` 是文件，`test -d` 会漏掉）、`data/`、`__pycache__/`——更新同版本/新版本都用同一条命令。
  `__pycache__/` 不在包里，是运行期产物；**0.4.0 起 SQLite 已移出插件树**（`$HH/plugin-data/model-audit/model_audit.db`），删插件目录不会丢历史——要清数据请删那个目录。
 
 ### 3.3 启用插件（写 `plugins.enabled` 白名单）
@@ -199,7 +198,7 @@ hermes plugins enable model-audit
 核对：
 
 ```bash
-hermes plugins list | grep -i model-audit      # 期望 Status = enabled，Version = 0.7.2
+hermes plugins list | grep -i model-audit      # 期望 Status = enabled，Version = 0.7.3
 hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才会报 WinError 32，见 §6）
 ```
 
@@ -237,25 +236,28 @@ hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才�
 
 ### 5.1 离线自检（最硬的一条，不依赖仪表盘）
 
-用 Hermes 自带 venv 的 python 跑包内 4 个脚本（全部用**临时库**，不会写真实插件库）：
+用 Hermes 自带 venv 的 python 跑包内 4 个 Python/Node 脚本加 1 个桌面 smoke（全部用**临时库**，不会写真实插件库）：
 
 ```powershell
 # Windows（pwsh）
 $HH = Split-Path -Parent (hermes config path)
 cd "$HH\plugins\model-audit"
 & "$HH\hermes-agent\venv\Scripts\python.exe" tests\test_audit_core.py
+$env:PYTHONPATH = "$HH\hermes-agent"
 & "$HH\hermes-agent\venv\Scripts\python.exe" tests\test_agent_half.py
+Remove-Item Env:PYTHONPATH
 & "$HH\hermes-agent\venv\Scripts\python.exe" tests\test_plugin_api.py
 & "$HH\node\node.exe" tests\smoke.mjs dashboard\dist\index.js
+& "$HH\node\node.exe" tests\desktop_smoke.mjs desktop\plugin.js
 ```
 
 ```bash
 # macOS / Linux
 HH="$(dirname "$(hermes config path)")"
 cd "$HH/plugins/model-audit"
-"$HH/hermes-agent/venv/bin/python" tests/test_audit_core.py
-"$HH/hermes-agent/venv/bin/python" tests/test_agent_half.py
-"$HH/hermes-agent/venv/bin/python" tests/test_plugin_api.py
+PYTHONPATH= "$HH/hermes-agent/venv/bin/python" tests/test_audit_core.py
+PYTHONPATH="$HH/hermes-agent" "$HH/hermes-agent/venv/bin/python" tests/test_agent_half.py
+PYTHONPATH= "$HH/hermes-agent/venv/bin/python" tests/test_plugin_api.py
 node tests/smoke.mjs dashboard/dist/index.js
 node tests/desktop_smoke.mjs desktop/plugin.js
 ```
@@ -264,13 +266,13 @@ node tests/desktop_smoke.mjs desktop/plugin.js
 
 | 脚本 | PASS 条数（本包实测） | 结尾 |
 |---|---|---|
-| `test_audit_core.py` | 150 | `FAILED: none` |
-| `test_agent_half.py` | 21 | `FAILED: none` |
-| `test_plugin_api.py` | 60 | `FAILED: none` |
-| `smoke.mjs` | 50 | `FAILED: none` |
+| `test_audit_core.py` | 169 | `FAILED: none` |
+| `test_agent_half.py` | 23 | `FAILED: none` |
+| `test_plugin_api.py` | 69 | `FAILED: none` |
+| `smoke.mjs` | 61 | `FAILED: none` |
+| `desktop_smoke.mjs` | 10 | `DESKTOP: PASS` |
 
-说明：这几条都只依赖标准库 + fastapi + node，**不需要 key、不需要联网、不会碰真实数据**；
-条数比上表少 0~2 条属正常（不同 python/node 版本的断言分支），**FAILED 非 none 才是问题**。
+说明：`test_agent_half.py` 需要 `PYTHONPATH="$HERMES_HOME/hermes-agent"`（否则会缺 `hermes_scope`）；其余 Python 测试用 `PYTHONPATH=` 清空。全部不需要 key、不需要联网、不会碰真实数据；条数会随断言演进，**以末行 `FAILED: none` / `DESKTOP: PASS` 为准**。
 macOS/Linux 的 venv/node 路径若不同，按 §2.0 的规则自行替换（本包只在 Windows 上实跑过这两条路径）。
 
 ### 5.2 插件注册检查（读法）
@@ -282,7 +284,7 @@ hermes plugins doctor model-audit
 期望（逐字读这两行，其余都别看）：
 
 ```
-  manifest: model-audit 0.7.2 (standalone)
+  manifest: model-audit 0.7.3 (standalone)
   registrations: 0 tool(s), 1 hook(s)
 ```
 
@@ -324,7 +326,7 @@ HH="$(dirname "$(hermes config path)")"
 
 ```
 calls: (2708, 1790748617.796811)
- meta : {'retention_days': '90', 'capture_installed': '1790740076.0470893', 'patch_ok': '1', 'hermes_version': '0.23.1', ...}   # 样本取自 v0.23.1 实测
+ meta : {'retention_days': '90', 'capture_installed': '1790740076.0470893', 'patch_ok': '1', 'hermes_version': '1.0.0', ...}   # 样本取自 v1.0.0 实测
 ```
 
 1. `meta.patch_ok == '1'`（`0` = 采集钩子没装上 → 重启 App/dashboard 再来；还是 0 就看 §2.1 第 2 条）；
@@ -373,7 +375,7 @@ calls: (2708, 1790748617.796811)
 
 ```bash
 HH="$(dirname "$(hermes config path)")"
-hermes plugins list                        # ① 插件被发现且 enabled，Version 0.7.2
+hermes plugins list                        # ① 插件被发现且 enabled，Version 0.7.3
 hermes plugins doctor model-audit          # ② manifest + registrations（§5.2 读法）
 grep -h "Mounted plugin API routes: /api/plugins/model-audit/" "$HH"/logs/*.log | tail -1   # ③ 后端挂载
 # ④ 采集：§5.4 的只读查库（patch_ok=1 + calls 增长）
@@ -420,22 +422,22 @@ rm -rf "$HH/plugins/model-audit"
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `plugin.yaml` | 1072 | `29934b9b256495d2500f0b0468dbe4be2aa83e251e2d170411e6cd21e90244b7` |
+| `plugin.yaml` | 1072 | `0c418158baa7e246386538e710249735a0581fe656f5b21e63a5c0096e0249d7` |
 | `__init__.py` | 11195 | `12d33472ae0cbe19ed217256a9302a70d7a3016dd79aeef198b5eed97a86ffd1` |
 | `model_audit_core.py` | 55856 | `83cd0e63cfd9e7f6284c1ace29349ac515552e51f0547a10ade012ad796edc60` |
-| `dashboard/manifest.json` | 369 | `57f074f35f1dce152c2c0c9d37d42324e5226f3d0fd62b1293a9e25924221fca` |
+| `dashboard/manifest.json` | 369 | `59b364ff9e67a19524dced463451bdb24fb6df20ba36024641a8ae84b27cbac3` |
 | `dashboard/plugin_api.py` | 10974 | `ce5b01ccd0237877573efb98e6619cc255eb5731a113b0e01fb513d46c5ac523` |
 | `dashboard/dist/index.js` | 45297 | `430250509163d106dc93440c3fc3ef61e4451053424bab60a24f9e644d626a85` |
-| `desktop/plugin.js` | 17100 | `8c5f1119a4a9ab5e13db00e99a6595fd5c91c6e4e5ebff0a58df9e2afba4612b` |
+| `desktop/plugin.js` | 17119 | `edbcd5355546d2ab3ec8ccbf1951d890327bb32df9945f57816dfbb54d883f3b` |
 | `tests/test_audit_core.py` | 43111 | `79551cc397184e9b8fd72ad13363108ed51e8c27fe6e7915493b5b04f76cd607` |
 | `tests/test_agent_half.py` | 6565 | `6b40bd5129dc7ab66d0370403069dc39123f4baa6619979f3c83da49758c4269` |
 | `tests/test_plugin_api.py` | 15676 | `cbb6d188801bab19635297e9d3d342b2173644ea9b4b7d37439894d7b9d2aac7` |
 | `tests/smoke.mjs` | 18730 | `cc8fb56f29a59e2fa1485d13fe7534193cb20ee6457814cc2402ef983b308dd3` |
 | `tests/desktop_smoke.mjs` | 6217 | `798aede73553985326a4b165540c1b8b2c2de6df03cfb4004079fc98d591994b` |
-| `README.md` | 905 | `e8b10a3dc3e15b8dd2c97afa466542544f6a414948a9d516098549af81b6278a` |
+| `README.md` | 984 | `526d8cedd2b9aa142f76fa0478c6649db8bb37bdf17f8308be7ad1c3a2b85b31` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
-| `AGENTS.md` | 1646 | `55f016010cbf05562afdd3b9545379a4196bd5977a56fa54710d588883b2b8dd` |
+| `AGENTS.md` | 2246 | `5e6ec9b0a2d0aefdff9fb35fe3dbf51cd426e38b9e0662f12123cf94591d5d0b` |
 
 自查（可选）：
 

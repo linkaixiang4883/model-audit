@@ -4,7 +4,15 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)；**版本真源是 `plugin.yaml` 的 `version`**，本文件与它同步。
 小节标题保持英文（Added / Changed / Fixed / Removed / Security），条目用中文。
 
-## [Unreleased]
+## [0.7.3] - 2026-12-09
+
+### Changed
+
+- 说明书：Hermes 验证基线更新到 v1.0.0（`meta.patch_ok=1`、`calls` 持续增长；v0.23.1 历史记录保留）。
+
+### Fixed
+
+- `dashboard/manifest.json` 的版本对齐已发布的 `plugin.yaml` 0.7.2（原仍写 0.7.0）。
 
 ## [0.7.2] - 2026-12-09
 
