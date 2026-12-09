@@ -96,7 +96,7 @@ function texts(node, out = []) {
 }
 const page = texts(tree).join(' ')
 check('⑧ 页面有标题/统计/alias', page.includes('模型对账') && page.includes('按请求 alias') && page.includes('deepseek-v4.1-flash'), page.slice(0, 180))
-check('⑨ 时间对照图：TTFT p50/p95 与两组对比', page.includes('时间对照') && page.includes('TTFT') && page.includes('p50 0.82s') && page.includes('p50 1.45s'), page.slice(0, 240))
+check('⑨ 时间对照图：竖向柱状图与两组对比', page.includes('时间对照') && page.includes('柱状图') && page.includes('opencode-go') && page.includes('deepseek-v4.1-flash-eco') && page.includes('p50') && page.includes('p95'), page.slice(0, 300))
 check('⑩ 时间对照图有总耗时切换', page.includes('总耗时'))
 const failed = results.filter(r => !r.ok).map(r => r.name)
 console.log('')

@@ -38,13 +38,24 @@ const S = {
   section: { display: 'flex', flexDirection: 'column', gap: '8px' },
   sectionTitle: { margin: 0, fontSize: '13px', lineHeight: '18px', fontWeight: 600, color: 'var(--ui-text-primary)' },
   sectionHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' },
-  chart: { display: 'flex', flexDirection: 'column', gap: '9px', padding: '12px 14px', border: '1px solid var(--ui-stroke-secondary)', borderRadius: '6px', background: 'var(--ui-bg-elevated)' },
-  chartRow: { display: 'grid', gridTemplateColumns: 'minmax(120px, 1.4fr) minmax(80px, 3fr) auto', gap: '10px', alignItems: 'center' },
-  chartLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '11px', lineHeight: '16px', color: 'var(--ui-text-secondary)' },
-  chartBar: { position: 'relative', height: '13px', borderRadius: '3px', overflow: 'hidden', background: 'var(--ui-stroke-tertiary)' },
-  chartP95: { position: 'absolute', left: 0, top: 0, height: '100%', background: 'var(--ui-accent)', opacity: 0.28, borderRadius: '3px' },
-  chartP50: { position: 'absolute', left: 0, top: 0, height: '100%', background: 'var(--ui-accent)', opacity: 0.88, borderRadius: '3px' },
-  chartValue: { fontSize: '11px', lineHeight: '16px', color: 'var(--ui-text-primary)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
+  chartWrap: { display: 'flex', gap: '8px', padding: '14px 16px 10px', border: '1px solid var(--ui-stroke-secondary)', borderRadius: '6px', background: 'var(--ui-bg-elevated)' },
+  yAxis: { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', width: '42px', height: '178px', textAlign: 'right', fontSize: '10px', lineHeight: '13px', color: 'var(--ui-text-quaternary)', fontVariantNumeric: 'tabular-nums' },
+  yTick: { whiteSpace: 'nowrap' },
+  plotWrap: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '7px' },
+  plot: { height: '178px', display: 'flex', alignItems: 'flex-end', gap: '12px', borderBottom: '1px solid var(--ui-stroke-secondary)', backgroundImage: 'linear-gradient(to top, var(--ui-stroke-tertiary) 1px, transparent 1px)', backgroundSize: '100% 25%' },
+  column: { flex: 1, minWidth: 0, height: '100%', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' },
+  bars: { display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: '3px', height: '100%' },
+  bar: { width: '16px', minHeight: '1px', borderRadius: '2px 2px 0 0' },
+  barP95: { background: 'var(--ui-accent)', opacity: 0.28 },
+  barP50: { background: 'var(--ui-accent)', opacity: 0.9 },
+  xLabels: { display: 'flex', gap: '12px' },
+  xLabel: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1px', textAlign: 'center', fontSize: '10px', lineHeight: '14px', color: 'var(--ui-text-secondary)' },
+  xProvider: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--ui-text-tertiary)' },
+  xModel: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--ui-text-primary)' },
+  xCalls: { fontSize: '9px', color: 'var(--ui-text-quaternary)' },
+  legend: { display: 'flex', alignItems: 'center', gap: '10px', fontSize: '10px', color: 'var(--ui-text-tertiary)' },
+  legendItem: { display: 'inline-flex', alignItems: 'center', gap: '4px' },
+  legendSwatch: { width: '9px', height: '9px', borderRadius: '2px', display: 'inline-block' },
   table: { width: '100%', borderCollapse: 'collapse', fontSize: '12px' },
   th: { textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--ui-stroke-secondary)', color: 'var(--ui-text-quaternary)', fontWeight: 500 },
   td: { padding: '7px 8px', borderBottom: '1px solid var(--ui-stroke-tertiary)', color: 'var(--ui-text-secondary)', verticalAlign: 'top' },
@@ -104,6 +115,12 @@ function StatCard({ label, value, hint }) {
   ] })
 }
 
+function niceChartMax(value) {
+  const n = Math.max(0.1, Number(value) || 0)
+  const step = n > 20 ? 5 : n > 5 ? 1 : 0.5
+  return Math.ceil(n / step) * step
+}
+
 function TimeCompareChart({ groups }) {
   const [metric, setMetric] = useState('ttfb')
   const metricLabel = metric === 'ttfb' ? 'TTFT' : '总耗时'
@@ -113,36 +130,55 @@ function TimeCompareChart({ groups }) {
       key: group.key || `${group.provider || '—'} · ${group.model || '—'}`,
       calls: group.calls,
       p50: stat.p50,
-      p95: stat.p95,
-      n: stat.n
+      p95: stat.p95
     }
   }).filter(row => row.p50 != null || row.p95 != null).sort((a, b) => Number(b.p50 || 0) - Number(a.p50 || 0)).slice(0, 8)
-  const max = Math.max(0.001, ...rows.map(row => Number(row.p95 != null ? row.p95 : row.p50) || 0))
+  const max = niceChartMax(Math.max(0.001, ...rows.map(row => Number(row.p95 != null ? row.p95 : row.p50) || 0)))
+  const ticks = [max, max * 0.75, max * 0.5, max * 0.25, 0]
+  const pct = value => `${Math.min(100, ((Number(value) || 0) / max) * 100)}%`
+  const partsOf = key => {
+    const parts = String(key).split(' · ')
+    return { provider: parts[0] || '—', model: parts.slice(1).join(' · ') || '—' }
+  }
 
   const toggle = (next) => setMetric(next)
   return jsxs('div', { style: S.section, children: [
     jsxs('div', { style: S.sectionHead, children: [
       jsxs('div', { children: [
         jsx('h2', { style: S.sectionTitle, children: '时间对照' }),
-        jsx('p', { style: S.footnote, children: `${metricLabel} p50 / p95 · 深色 p50 · 浅色 p95 · 按 p50 排序，最多 8 组` })
+        jsx('p', { style: S.footnote, children: `${metricLabel} 柱状图 · 深色 p50 · 浅色 p95 · 按 p50 排序，最多 8 组` })
       ] }),
       jsxs('div', { style: S.toolbar, children: [
         jsx(Button, { variant: metric === 'ttfb' ? 'secondary' : 'ghost', size: 'xs', onClick: () => toggle('ttfb'), children: 'TTFT' }),
         jsx(Button, { variant: metric === 'duration' ? 'secondary' : 'ghost', size: 'xs', onClick: () => toggle('duration'), children: '总耗时' })
       ] })
     ] }),
+    jsxs('div', { style: S.legend, children: [
+      jsxs('span', { style: S.legendItem, children: [jsx('span', { style: { ...S.legendSwatch, background: 'var(--ui-accent)', opacity: 0.9 } }), 'p50'] }),
+      jsxs('span', { style: S.legendItem, children: [jsx('span', { style: { ...S.legendSwatch, background: 'var(--ui-accent)', opacity: 0.28 } }), 'p95'] })
+    ] }),
     rows.length
-      ? jsx('div', { style: S.chart, children: rows.map((row, index) => jsxs('div', { style: S.chartRow, children: [
-          jsxs('div', { style: S.chartLabel, title: row.key, children: [
-            row.key,
-            row.calls != null ? jsx('span', { style: { color: 'var(--ui-text-quaternary)', marginLeft: '6px' }, children: `· ${fmt(row.calls)} 次` }) : null
-          ] }),
-          jsxs('div', { style: S.chartBar, title: `${row.key} · p50 ${fmtSec(row.p50)} · p95 ${fmtSec(row.p95)}`, children: [
-            jsx('div', { style: { ...S.chartP95, width: `${Math.min(100, ((Number(row.p95 != null ? row.p95 : row.p50) || 0) / max) * 100)}%` } }),
-            jsx('div', { style: { ...S.chartP50, width: `${Math.min(100, ((Number(row.p50) || 0) / max) * 100)}%` } })
-          ] }, 'bars'),
-          jsx('div', { style: S.chartValue, children: `p50 ${fmtSec(row.p50)} · p95 ${fmtSec(row.p95)}` })
-        ] }, `${row.key}-${index}`)) })
+      ? jsxs('div', { style: S.chartWrap, 'data-slot': 'model-audit-time-chart', 'data-orientation': 'vertical', children: [
+          jsx('div', { style: S.yAxis, children: ticks.map((tick, index) => jsx('span', { style: S.yTick, children: fmtSec(tick) }, `tick-${index}`)) }),
+          jsxs('div', { style: S.plotWrap, children: [
+            jsx('div', { style: S.plot, children: rows.map((row, index) => jsxs('div', {
+              style: S.column,
+              title: `${row.key} · p50 ${fmtSec(row.p50)} · p95 ${fmtSec(row.p95)}`,
+              children: [jsxs('div', { style: S.bars, children: [
+                jsx('div', { style: { ...S.bar, ...S.barP50, height: pct(row.p50) } }, 'p50'),
+                jsx('div', { style: { ...S.bar, ...S.barP95, height: pct(row.p95 != null ? row.p95 : row.p50) } }, 'p95')
+              ] })]
+            }, `${row.key}-${index}`)) }),
+            jsx('div', { style: S.xLabels, children: rows.map((row, index) => {
+              const parts = partsOf(row.key)
+              return jsxs('div', { style: S.xLabel, title: row.key, children: [
+                jsx('span', { style: S.xProvider, children: parts.provider }),
+                jsx('span', { style: S.xModel, children: parts.model }),
+                jsx('span', { style: S.xCalls, children: row.calls != null ? `${fmt(row.calls)} 次` : '' })
+              ] }, `label-${index}`)
+            }) })
+          ] })
+        ] })
       : jsx('p', { style: S.footnote, children: '这个窗口还没有可聚合的时间样本。' })
   ] })
 }
