@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+### Added
+
+- **Desktop 对账页**：新增 `desktop/plugin.js`，注册 rail 页面 `/model-audit` + 侧栏「模型对账」+ ⌘K；展示调用总数、异常、无自证、HTTP 错误率、按 alias 汇总与当前模型性能。只消费已有 REST，不改 agent 半/仪表盘契约；桌面半按统一包规则为 opt-in。
+- 新增 `tests/desktop_smoke.mjs`（注册 + 页面渲染）。
+
 ## [0.6.1] - 2026-11-30
 
 ### Changed
