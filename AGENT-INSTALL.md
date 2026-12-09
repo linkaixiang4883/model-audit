@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 |---|---|
-| 包版本 | `0.7.0`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
+| 包版本 | `0.7.1`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
 | 安装源 | 本文件所在的目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装，见 §3.1）；本说明书随插件一起装进去 |
 | 安装目标 | `<HERMES_HOME>/plugins/model-audit/` |
-| 派生目标 | 桌面半 `desktop/plugin.js`（1.0 redesign 的 rail「模型对账」页，统一包桌面半为 opt-in）；仪表盘页面仍由仪表盘插件机制加载 |
+| 派生目标 | 桌面半 `desktop/plugin.js`（1.0 redesign 的 rail「模型对账」页，含 TTFT / 总耗时 p50/p95 时间对照图；统一包桌面半为 opt-in）；仪表盘页面仍由仪表盘插件机制加载 |
 | 要改的配置 | `<HERMES_HOME>/config.yaml` 的 `plugins.enabled`（用 CLI 改，别手编 YAML） |
 | 外部依赖 | 运行时无（只用 Hermes 自带 venv 里的 fastapi + Python 标准库）。**安装时**：Git 安装需要系统 `git` 与网络（§3.1）；离线或无 `git` 走 §3.2 手工复制 |
 | 依赖的上游机制 | 插件 hook `post_api_request`（**公开契约内**）+ 内部符号 `agent.served_model.install_served_model_capture`（**契约外**，fail-open：符号缺失只降级为「无信号」，不报错、不影响主流程） |
@@ -146,7 +146,7 @@ hermes plugins install "file://<仓库根目录绝对路径>" --enable
 ```
 <HERMES_HOME>/plugins/model-audit/
 ├── AGENT-INSTALL.md             # 本说明书（随插件走；不参与附录 A 校验）
-├── plugin.yaml                  # 清单：name=model-audit, version=0.7.0, provides_hooks=[post_api_request]
+├── plugin.yaml                  # 清单：name=model-audit, version=0.7.1, provides_hooks=[post_api_request]
 ├── __init__.py                  # agent 半（响应钩子 + post_api_request 落库）
 ├── model_audit_core.py          # 共享核心（判定 / 认可 / 标题只读 / 清理 / 分组）
 ├── dashboard/
@@ -154,7 +154,7 @@ hermes plugins install "file://<仓库根目录绝对路径>" --enable
 │   ├── plugin_api.py            # 后端（读端点 + 认可/设置/清理写端点）
 │   └── dist/index.js            # 页面（四视图，ESM）
 ├── desktop/
-│   └── plugin.js                # 桌面半（rail 对账页）
+│   └── plugin.js                # 桌面半（rail 对账页 + 时间对照图）
 └── tests/
     ├── test_audit_core.py       # 离线自检（§5.1 用）
     ├── test_agent_half.py
@@ -199,7 +199,7 @@ hermes plugins enable model-audit
 核对：
 
 ```bash
-hermes plugins list | grep -i model-audit      # 期望 Status = enabled，Version = 0.7.0
+hermes plugins list | grep -i model-audit      # 期望 Status = enabled，Version = 0.7.1
 hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才会报 WinError 32，见 §6）
 ```
 
@@ -282,7 +282,7 @@ hermes plugins doctor model-audit
 期望（逐字读这两行，其余都别看）：
 
 ```
-  manifest: model-audit 0.7.0 (standalone)
+  manifest: model-audit 0.7.1 (standalone)
   registrations: 0 tool(s), 1 hook(s)
 ```
 
@@ -373,7 +373,7 @@ calls: (2708, 1790748617.796811)
 
 ```bash
 HH="$(dirname "$(hermes config path)")"
-hermes plugins list                        # ① 插件被发现且 enabled，Version 0.7.0
+hermes plugins list                        # ① 插件被发现且 enabled，Version 0.7.1
 hermes plugins doctor model-audit          # ② manifest + registrations（§5.2 读法）
 grep -h "Mounted plugin API routes: /api/plugins/model-audit/" "$HH"/logs/*.log | tail -1   # ③ 后端挂载
 # ④ 采集：§5.4 的只读查库（patch_ok=1 + calls 增长）
@@ -420,18 +420,18 @@ rm -rf "$HH/plugins/model-audit"
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `plugin.yaml` | 1019 | `525aa6650df1a6efeb221ab75f5a9c18528d437ecc0ea1c1fe67d6b9ce3ec03e` |
+| `plugin.yaml` | 1066 | `ecd563801a3cd98f7980ece777437bd73b662bb8443a72af62ca15ab5702875e` |
 | `__init__.py` | 11195 | `12d33472ae0cbe19ed217256a9302a70d7a3016dd79aeef198b5eed97a86ffd1` |
 | `model_audit_core.py` | 55856 | `83cd0e63cfd9e7f6284c1ace29349ac515552e51f0547a10ade012ad796edc60` |
 | `dashboard/manifest.json` | 369 | `57f074f35f1dce152c2c0c9d37d42324e5226f3d0fd62b1293a9e25924221fca` |
 | `dashboard/plugin_api.py` | 10974 | `ce5b01ccd0237877573efb98e6619cc255eb5731a113b0e01fb513d46c5ac523` |
 | `dashboard/dist/index.js` | 45297 | `430250509163d106dc93440c3fc3ef61e4451053424bab60a24f9e644d626a85` |
-| `desktop/plugin.js` | 10923 | `51a08b14543cc7bbdfa00036bef40c2b74e71198e7d3f447f02ea2a8960a05bc` |
+| `desktop/plugin.js` | 14799 | `35da2b0ab046334513aa0d1aea1b0c5ccc7733c632980a22e3767d14b04d161c` |
 | `tests/test_audit_core.py` | 43111 | `79551cc397184e9b8fd72ad13363108ed51e8c27fe6e7915493b5b04f76cd607` |
 | `tests/test_agent_half.py` | 6565 | `6b40bd5129dc7ab66d0370403069dc39123f4baa6619979f3c83da49758c4269` |
 | `tests/test_plugin_api.py` | 15676 | `cbb6d188801bab19635297e9d3d342b2173644ea9b4b7d37439894d7b9d2aac7` |
 | `tests/smoke.mjs` | 18730 | `cc8fb56f29a59e2fa1485d13fe7534193cb20ee6457814cc2402ef983b308dd3` |
-| `tests/desktop_smoke.mjs` | 5438 | `b0ad18220782bfd514808ebd41040c9ada5f98ac632686904b3b2aa9684a726c` |
+| `tests/desktop_smoke.mjs` | 6146 | `93731cfd570203768d39217615b81720adfa36310c969cbb526efafdf3ed9fb7` |
 | `README.md` | 905 | `e8b10a3dc3e15b8dd2c97afa466542544f6a414948a9d516098549af81b6278a` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |

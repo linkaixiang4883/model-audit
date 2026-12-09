@@ -1,6 +1,6 @@
 name: model-audit
-version: 0.7.0
-description: "模型对账：逐次记录请求 alias 与上游实际返回的 model / 路由端点；dashboard 页面比对 + 认可绿标 + 手动清理（防上游掉包）。结构性无自证的 provider（如 commandcode / opencode-go）单列「◌ 无自证」，可追溯 trace id；1.0 redesign 提供桌面 rail 对账页。"
+version: 0.7.1
+description: "模型对账：逐次记录请求 alias 与上游实际返回的 model / 路由端点；dashboard 页面比对 + 认可绿标 + 手动清理（防上游掉包）。结构性无自证的 provider（如 commandcode / opencode-go）单列「◌ 无自证」，可追溯 trace id；1.0 redesign 提供桌面 rail 对账页，含 TTFT / 总耗时 p50/p95 时间对照图。"
 author: user
 kind: standalone
 provides_hooks:

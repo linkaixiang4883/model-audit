@@ -37,6 +37,14 @@ const S = {
   value: { fontSize: '22px', lineHeight: '28px', fontWeight: 600, color: 'var(--ui-text-primary)', fontVariantNumeric: 'tabular-nums' },
   section: { display: 'flex', flexDirection: 'column', gap: '8px' },
   sectionTitle: { margin: 0, fontSize: '13px', lineHeight: '18px', fontWeight: 600, color: 'var(--ui-text-primary)' },
+  sectionHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' },
+  chart: { display: 'flex', flexDirection: 'column', gap: '9px', padding: '12px 14px', border: '1px solid var(--ui-stroke-secondary)', borderRadius: '6px', background: 'var(--ui-bg-elevated)' },
+  chartRow: { display: 'grid', gridTemplateColumns: 'minmax(120px, 1.4fr) minmax(80px, 3fr) auto', gap: '10px', alignItems: 'center' },
+  chartLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '11px', lineHeight: '16px', color: 'var(--ui-text-secondary)' },
+  chartBar: { position: 'relative', height: '13px', borderRadius: '3px', overflow: 'hidden', background: 'var(--ui-stroke-tertiary)' },
+  chartP95: { position: 'absolute', left: 0, top: 0, height: '100%', background: 'var(--ui-accent)', opacity: 0.28, borderRadius: '3px' },
+  chartP50: { position: 'absolute', left: 0, top: 0, height: '100%', background: 'var(--ui-accent)', opacity: 0.88, borderRadius: '3px' },
+  chartValue: { fontSize: '11px', lineHeight: '16px', color: 'var(--ui-text-primary)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
   table: { width: '100%', borderCollapse: 'collapse', fontSize: '12px' },
   th: { textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--ui-stroke-secondary)', color: 'var(--ui-text-quaternary)', fontWeight: 500 },
   td: { padding: '7px 8px', borderBottom: '1px solid var(--ui-stroke-tertiary)', color: 'var(--ui-text-secondary)', verticalAlign: 'top' },
@@ -65,6 +73,11 @@ function anomalyCount(totals) {
   return Number(totals.mismatch || 0) + Number(totals.new_route || 0) + Number(totals.body_mismatch || 0)
 }
 
+function fmtSec(value) {
+  const n = Number(value)
+  return Number.isFinite(n) ? `${n.toFixed(2)}s` : '—'
+}
+
 function useOverview(days) {
   return useQuery({
     queryKey: [ID, 'overview', days],
@@ -88,6 +101,49 @@ function StatCard({ label, value, hint }) {
     jsx('span', { style: S.label, children: label }),
     jsx('span', { style: S.value, children: value }),
     hint ? jsx('span', { style: S.footnote, children: hint }) : null
+  ] })
+}
+
+function TimeCompareChart({ groups }) {
+  const [metric, setMetric] = useState('ttfb')
+  const metricLabel = metric === 'ttfb' ? 'TTFT' : '总耗时'
+  const rows = (groups || []).map(group => {
+    const stat = (metric === 'ttfb' ? group.ttfb : group.duration) || {}
+    return {
+      key: group.key || `${group.provider || '—'} · ${group.model || '—'}`,
+      calls: group.calls,
+      p50: stat.p50,
+      p95: stat.p95,
+      n: stat.n
+    }
+  }).filter(row => row.p50 != null || row.p95 != null).sort((a, b) => Number(b.p50 || 0) - Number(a.p50 || 0)).slice(0, 8)
+  const max = Math.max(0.001, ...rows.map(row => Number(row.p95 != null ? row.p95 : row.p50) || 0))
+
+  const toggle = (next) => setMetric(next)
+  return jsxs('div', { style: S.section, children: [
+    jsxs('div', { style: S.sectionHead, children: [
+      jsxs('div', { children: [
+        jsx('h2', { style: S.sectionTitle, children: '时间对照' }),
+        jsx('p', { style: S.footnote, children: `${metricLabel} p50 / p95 · 深色 p50 · 浅色 p95 · 按 p50 排序，最多 8 组` })
+      ] }),
+      jsxs('div', { style: S.toolbar, children: [
+        jsx(Button, { variant: metric === 'ttfb' ? 'secondary' : 'ghost', size: 'xs', onClick: () => toggle('ttfb'), children: 'TTFT' }),
+        jsx(Button, { variant: metric === 'duration' ? 'secondary' : 'ghost', size: 'xs', onClick: () => toggle('duration'), children: '总耗时' })
+      ] })
+    ] }),
+    rows.length
+      ? jsx('div', { style: S.chart, children: rows.map((row, index) => jsxs('div', { style: S.chartRow, children: [
+          jsxs('div', { style: S.chartLabel, title: row.key, children: [
+            row.key,
+            row.calls != null ? jsx('span', { style: { color: 'var(--ui-text-quaternary)', marginLeft: '6px' }, children: `· ${fmt(row.calls)} 次` }) : null
+          ] }),
+          jsxs('div', { style: S.chartBar, title: `${row.key} · p50 ${fmtSec(row.p50)} · p95 ${fmtSec(row.p95)}`, children: [
+            jsx('div', { style: { ...S.chartP95, width: `${Math.min(100, ((Number(row.p95 != null ? row.p95 : row.p50) || 0) / max) * 100)}%` } }),
+            jsx('div', { style: { ...S.chartP50, width: `${Math.min(100, ((Number(row.p50) || 0) / max) * 100)}%` } })
+          ] }, 'bars'),
+          jsx('div', { style: S.chartValue, children: `p50 ${fmtSec(row.p50)} · p95 ${fmtSec(row.p95)}` })
+        ] }, `${row.key}-${index}`)) })
+      : jsx('p', { style: S.footnote, children: '这个窗口还没有可聚合的时间样本。' })
   ] })
 }
 
@@ -153,6 +209,7 @@ function OverviewPage() {
   return jsxs('div', { style: S.page, 'data-slot': 'model-audit-page', children: [
     header,
     jsx('div', { style: S.grid, children: cards.map(card => jsx(StatCard, { ...card }, card.label)) }),
+    jsx(TimeCompareChart, { groups: perf && perf.groups }),
     jsx('div', { style: S.section, children: [
       jsx('h2', { style: S.sectionTitle, children: '按请求 alias' }),
       aliasRows.length

@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-09
+
+### Added
+
+- **桌面时间对照图**：在 rail「模型对账」页新增横向条形图，按 `perf.groups` 对比各 provider·model 的 **TTFT**（可切到 **总耗时**）**p50 / p95**；深色 p50、浅色 p95，按 p50 排序取前 8 组，图内显示调用次数与数值。数据只来自已有 `/perf&group=provider_model`，不新增后端契约。
+
+### Changed
+
+- `tests/desktop_smoke.mjs` 增加时间对照图断言（TTFT、总耗时切换、两组 p50 对比）。
+
 ## [0.7.0] - 2026-12-09
 
 ### Added
