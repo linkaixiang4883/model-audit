@@ -4,6 +4,14 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)；**版本真源是 `plugin.yaml` 的 `version`**，本文件与它同步。
 小节标题保持英文（Added / Changed / Fixed / Removed / Security），条目用中文。
 
+## [0.7.4] - 2026-12-13
+
+### Fixed
+
+- 文档：AGENTS 新增「架构、接口与排障」节收纳主仓下沉的采集与状态分层语义，并补并发边界行。
+
+- 文档：AGENTS 补文档地图与技能指针，并注明 `MODEL_AUDIT_DB` 探针覆盖变量。
+
 ## [0.7.3] - 2026-12-09
 
 ### Changed

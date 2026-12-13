@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 包版本 | `0.7.3`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
+| 包版本 | `0.7.4`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
 | 安装源 | 本文件所在的目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装，见 §3.1）；本说明书随插件一起装进去 |
 | 安装目标 | `<HERMES_HOME>/plugins/model-audit/` |
 | 派生目标 | 桌面半 `desktop/plugin.js`（1.0 redesign 的 rail「模型对账」页，含 TTFT / 总耗时 p50/p95 竖向柱状图；统一包桌面半为 opt-in）；仪表盘页面仍由仪表盘插件机制加载 |
@@ -422,10 +422,10 @@ rm -rf "$HH/plugins/model-audit"
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `plugin.yaml` | 1072 | `0c418158baa7e246386538e710249735a0581fe656f5b21e63a5c0096e0249d7` |
+| `plugin.yaml` | 1072 | `6af6b32c9f24433b611c0c7e5620383a5a0100739e2c8a7e0b6690a742e2e779` |
 | `__init__.py` | 11195 | `12d33472ae0cbe19ed217256a9302a70d7a3016dd79aeef198b5eed97a86ffd1` |
 | `model_audit_core.py` | 55856 | `83cd0e63cfd9e7f6284c1ace29349ac515552e51f0547a10ade012ad796edc60` |
-| `dashboard/manifest.json` | 369 | `59b364ff9e67a19524dced463451bdb24fb6df20ba36024641a8ae84b27cbac3` |
+| `dashboard/manifest.json` | 369 | `0b27f67a648016621ed275f5c19a75887b5c8649c630a9789cd899126671c1ca` |
 | `dashboard/plugin_api.py` | 10974 | `ce5b01ccd0237877573efb98e6619cc255eb5731a113b0e01fb513d46c5ac523` |
 | `dashboard/dist/index.js` | 45297 | `430250509163d106dc93440c3fc3ef61e4451053424bab60a24f9e644d626a85` |
 | `desktop/plugin.js` | 17119 | `edbcd5355546d2ab3ec8ccbf1951d890327bb32df9945f57816dfbb54d883f3b` |
@@ -437,7 +437,7 @@ rm -rf "$HH/plugins/model-audit"
 | `README.md` | 984 | `526d8cedd2b9aa142f76fa0478c6649db8bb37bdf17f8308be7ad1c3a2b85b31` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
-| `AGENTS.md` | 2246 | `5e6ec9b0a2d0aefdff9fb35fe3dbf51cd426e38b9e0662f12123cf94591d5d0b` |
+| `AGENTS.md` | 5292 | `fd624502e335df792f86ff46755202cf89c53d068e1030b77649e3312bba07b4` |
 
 自查（可选）：
 
