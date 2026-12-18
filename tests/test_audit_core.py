@@ -706,6 +706,34 @@ check("㉕ 模拟老库：http_errors 已删", not core._has_table(old_db, "http
 core.ensure_db(old_db)
 check("㉕ ensure_db 补建 http_errors", core._has_table(old_db, "http_errors"))
 
+# ㉖ summarize 小时窗口（24h 维度）
+hours_db = Path(tempfile.mkdtemp(prefix="ma-hours-")) / "hours.db"
+core.ensure_db(hours_db)
+
+
+def _hours_row(ts, session_id):
+    core.insert_call(hours_db, dict(
+        ts_start=ts, ts_end=ts + 1, duration_s=1.0, ttfb_s=0.5, session_id=session_id,
+        turn_id="t", task_id="k", api_call_index=1, platform="desktop",
+        provider="provH", base_url="https://h/v1", api_mode="chat_completions",
+        requested_model="mh", body_model="mh", upstream_model="mh", endpoint_id="epH",
+        zen_model=None, upstream_log_id=None, header_ts=ts, finish_reason="stop",
+        input_tokens=1, output_tokens=2, total_tokens=3, profile_home="/h",
+        profile_name="default", status="ok", created_at=ts, headers_json="{}"))
+
+
+_now = time.time()
+_hours_row(_now - 2 * 3600, "s-h1")
+_hours_row(_now - 48 * 3600, "s-h2")
+h_sum = core.summarize(hours_db, hours=24)
+check("㉖ summarize(hours=24) 只计 24h 内",
+      h_sum["totals"]["calls"] == 1 and h_sum.get("hours") == 24 and h_sum.get("days") is None,
+      str(h_sum.get("totals")))
+h_day = core.summarize(hours_db, days=7)
+check("㉖ summarize(days=7) 含两条且回显 days/hours",
+      h_day["totals"]["calls"] == 2 and h_day.get("days") == 7 and h_day.get("hours") is None,
+      str(h_day.get("totals")))
+
 print()
 print("FAILED:", failures if failures else "none")
 sys.exit(1 if failures else 0)

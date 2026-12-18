@@ -4,7 +4,7 @@ Hermes Agent 插件。**本目录就是插件根**；本文件位于该仓库的
 
 ## Layout
 
-`__init__.py`（agent 半 / 采集钩子）· `model_audit_core.py`（schema/查询）· `dashboard/`（页面 + `plugin_api.py`）· `desktop/plugin.js`（rail 对账页）· `tests/`（含 `desktop_smoke.mjs`）。
+`__init__.py`（agent 半 / 采集钩子）· `model_audit_core.py`（schema/查询）· `dashboard/`（`plugin_api.py` + manifest 的 `api` 挂载；仪表盘页面 0.8.0 已下线，`dist/index.js` 是 inert 空包）· `desktop/plugin.js`（rail 对账页）· `tests/`（含 `desktop_smoke.mjs`）。
 
 ## Commands
 
@@ -13,7 +13,6 @@ VENV="${HERMES_HOME}/hermes-agent/venv/Scripts/python.exe"   # macOS/Linux: .../
 PYTHONPATH= "$VENV" tests/test_audit_core.py
 PYTHONPATH="$HERMES_HOME/hermes-agent" "$VENV" tests/test_agent_half.py
 PYTHONPATH= "$VENV" tests/test_plugin_api.py
-node tests/smoke.mjs dashboard/dist/index.js
 node tests/desktop_smoke.mjs desktop/plugin.js
 hermes plugins validate .
 ```
@@ -22,7 +21,7 @@ hermes plugins validate .
 
 - 采集是 fail-open：符号缺失/异常只降级为 `no_signal`，绝不能崩主循环。
 - 只记调用元数据，不写 prompt/回复正文；库在 `$HERMES_HOME/plugin-data/model-audit/`。
-- 改 `plugin_api.py` 需要重启承载 dashboard 的进程；桌面半是统一包的 opt-in 部分。
+- 改 `plugin_api.py` 需要重启承载后端 API 的进程（桌面端 App / 网关）；桌面半是统一包的 opt-in 部分。仪表盘没有页面（0.8.0 下线），只留 REST API。
 - `test_agent_half.py` 需要 `PYTHONPATH="$HERMES_HOME/hermes-agent"`；其余 Python 测试用 `PYTHONPATH=` 清空。
 - 探针/测试覆盖：`MODEL_AUDIT_DB` 指定对账库路径（`model_audit_core.py` 的 `db_path()` 读取），`MODEL_AUDIT_STATE_DB` 仅测试覆盖会话库路径。
 

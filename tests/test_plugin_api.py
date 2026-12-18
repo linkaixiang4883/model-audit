@@ -243,6 +243,28 @@ check("服务端建库后 GET /rows → 200 且 initialized=true",
 r = client.delete("/api/plugins/model-audit/approvals/1")
 check("服务端建库后 DELETE → 404（空表语义，不是 500/503）", r.status_code == 404, f"{r.status_code} {r.text[:110]}")
 
+# summary 的 24 小时维度（hours=24）：窗口裁剪 + hours 回显 + 越界 400
+hdb = Path(tempfile.mkdtemp(prefix="ma-api-hours-")) / "h.db"
+core.ensure_db(hdb)
+_hn = time.time()
+core.insert_call(hdb, {**base, "ts_start": _hn - 2 * 3600, "ts_end": _hn - 2 * 3600 + 1,
+                       "header_ts": _hn - 2 * 3600, "session_id": "s-h1"})
+core.insert_call(hdb, {**base, "ts_start": _hn - 48 * 3600, "ts_end": _hn - 48 * 3600 + 1,
+                       "header_ts": _hn - 48 * 3600, "session_id": "s-h2"})
+os.environ["MODEL_AUDIT_DB"] = str(hdb)
+r = client.get("/api/plugins/model-audit/summary?hours=24")
+_hb = r.json()
+check("summary?hours=24：hours=24 / days=None 且只计 24 小时内",
+      r.status_code == 200 and _hb.get("hours") == 24 and _hb.get("days") is None
+      and _hb["totals"]["calls"] == 1, str(_hb)[:200])
+r = client.get("/api/plugins/model-audit/summary?days=7")
+check("summary?days=7 对照：含两条且 days=7 / hours=None",
+      r.status_code == 200 and r.json()["totals"]["calls"] == 2
+      and r.json().get("days") == 7 and r.json().get("hours") is None, str(r.json().get("totals")))
+check("summary hours 越界 → 400",
+      client.get("/api/plugins/model-audit/summary?hours=0").status_code == 400
+      and client.get("/api/plugins/model-audit/summary?hours=721").status_code == 400)
+
 print()
 print("FAILED:", failures if failures else "none")
 sys.exit(1 if failures else 0)

@@ -905,10 +905,14 @@ def query_rows(path: Optional[Path], *, days: int = 7, limit: int = 200, offset:
     return {"rows": rows, "limit": limit, "offset": offset, "days": days, "total": len(rows)}
 
 
-def summarize(path: Optional[Path], *, days: int = 7,
+def summarize(path: Optional[Path], *, days: int = 7, hours: Optional[int] = None,
               profile: Optional[str] = None, group_by: str = "alias") -> Dict[str, Any]:
     days = max(1, int(days))
-    cutoff = time.time() - days * 86400
+    if hours is not None:
+        hours = max(1, min(720, int(hours)))
+        cutoff = time.time() - hours * 3600
+    else:
+        cutoff = time.time() - days * 86400
     with connect(path, readonly=True) as conn:
         dominant = _dominant_pairs(conn, cutoff)
         approved = approved_map(path)
@@ -981,7 +985,8 @@ def summarize(path: Optional[Path], *, days: int = 7,
                       key=lambda p: -p["calls"])
     return {"totals": counts, "by_alias": aliases, "profiles": profiles,
             "groups": group_rows, "group_by": use_group or "alias",
-            "days": days, "retention_days": retention_days(path)}
+            "days": None if hours else days, "hours": hours,
+            "retention_days": retention_days(path)}
 
 
 # ---------------------------------------------------------------- 性能统计（0.5.0）

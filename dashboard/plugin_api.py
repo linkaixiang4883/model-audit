@@ -1,4 +1,6 @@
-"""model-audit dashboard 后端：读端点（/rows 顺带只读取会话标题）+ 三个写端点（认可 / 设置 / 手动清理）。
+"""model-audit 后端半（REST API）：读端点（/rows 顺带只读取会话标题）+ 三个写端点（认可 / 设置 / 手动清理）。
+
+桌面 rail 对账页（desktop/plugin.js）消费这些端点；0.8.0 起本插件不再有仪表盘页面。
 
 注意：本文件被 web server 用 spec_from_file_location 单独装载 → **相对导入不可用**，
 共享核心必须按路径加载（见 _load_core）。
@@ -117,9 +119,12 @@ async def rows(days: int = Query(7), limit: int = Query(200), offset: int = Quer
 
 
 @router.get("/summary")
-async def summary(days: int = Query(7), profile: Optional[str] = Query(None),
+async def summary(days: int = Query(7), hours: Optional[int] = Query(None),
+                  profile: Optional[str] = Query(None),
                   group_by: str = Query("alias")) -> Dict[str, Any]:
     _check_range("days", days, 1, 3650)
+    if hours is not None:
+        _check_range("hours", hours, 1, 720)
     profile = _check_text("profile", profile)
     if group_by not in core.GROUP_BY_KEYS:
         raise HTTPException(status_code=400,
@@ -127,9 +132,10 @@ async def summary(days: int = Query(7), profile: Optional[str] = Query(None),
     db = _db_if_ready()
     if db is None:
         return {"totals": dict(_EMPTY_TOTALS), "by_alias": [], "profiles": [], "groups": [],
-                "group_by": group_by, "days": days,
+                "group_by": group_by, "days": None if hours else days, "hours": hours,
                 "retention_days": core.DEFAULT_RETENTION_DAYS, "initialized": False}
-    out = await asyncio.to_thread(core.summarize, db, days=days, profile=profile, group_by=group_by)
+    out = await asyncio.to_thread(core.summarize, db, days=days, hours=hours, profile=profile,
+                                  group_by=group_by)
     out["initialized"] = True
     return out
 

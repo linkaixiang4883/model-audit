@@ -4,6 +4,16 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)；**版本真源是 `plugin.yaml` 的 `version`**，本文件与它同步。
 小节标题保持英文（Added / Changed / Fixed / Removed / Security），条目用中文。
 
+## [0.8.0] - 2026-12-18
+
+### Added
+
+- 窗口维度新增 **24 小时**：桌面 rail 页的窗口切换从「7 天 / 30 天」扩展为「24 小时 / 7 天 / 30 天」；`GET /summary` 新增 `hours` 参数（1–720，与 `/perf` 一致；给 `hours` 时按小时窗口裁剪、`days` 回显 `null`，`core.summarize` 同步支持 `hours=`）。
+
+### Changed
+
+- **仪表盘页面下线**：删除 web 仪表盘的四视图页面（`dashboard/dist/index.js` 换成 inert 空包）、`dashboard/manifest.json` 的 tab 设为 `hidden`；模型对账只在桌面端 rail 页 `/model-audit`（`desktop/plugin.js`）。后端 REST API（`dashboard/plugin_api.py` + manifest 的 `api`）保留——桌面页与只读探针仍靠它挂载；`tests/smoke.mjs`（仪表盘页 UI 测试）随之删除。
+
 ## [0.7.4] - 2026-12-13
 
 ### Fixed

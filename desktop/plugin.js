@@ -89,13 +89,30 @@ function fmtSec(value) {
   return Number.isFinite(n) ? `${n.toFixed(2)}s` : '—'
 }
 
-function useOverview(days) {
+const WINDOWS = [
+  { id: '24h', label: '24 小时', query: 'hours=24' },
+  { id: '7d', label: '7 天', query: 'days=7' },
+  { id: '30d', label: '30 天', query: 'days=30' }
+]
+
+function windowQuery(win) {
+  const hit = WINDOWS.find(w => w.id === win)
+  return hit ? hit.query : 'days=7'
+}
+
+function windowLabel(win) {
+  const hit = WINDOWS.find(w => w.id === win)
+  return hit ? hit.label : '7 天'
+}
+
+function useOverview(win) {
+  const q = windowQuery(win)
   return useQuery({
-    queryKey: [ID, 'overview', days],
+    queryKey: [ID, 'overview', win],
     queryFn: async () => {
       const [summary, perf, health] = await Promise.all([
-        rest(`/summary?days=${days}`),
-        rest(`/perf?days=${days}&group=provider_model`),
+        rest(`/summary?${q}`),
+        rest(`/perf?${q}&group=provider_model`),
         rest('/health')
       ])
       return { summary, perf, health }
@@ -184,8 +201,8 @@ function TimeCompareChart({ groups }) {
 }
 
 function OverviewPage() {
-  const [days, setDays] = useState(7)
-  const query = useOverview(days)
+  const [win, setWin] = useState('7d')
+  const query = useOverview(win)
   const data = query.data
   const summary = data && data.summary
   const perf = data && data.perf
@@ -207,11 +224,15 @@ function OverviewPage() {
           ? jsx(Badge, { variant: 'success', size: 'xs', style: { marginLeft: '8px' }, children: '采集正常' })
           : jsx(Badge, { variant: 'warn', size: 'xs', style: { marginLeft: '8px' }, children: '采集未确认' })
       ] }),
-      jsx('p', { style: S.subtitle, children: `最近 ${days} 天 · 请求 alias / 上游实际 model / 路由端点` })
+      jsx('p', { style: S.subtitle, children: `最近 ${windowLabel(win)} · 请求 alias / 上游实际 model / 路由端点` })
     ] }),
     jsxs('div', { style: S.toolbar, children: [
-      jsx(Button, { variant: days === 7 ? 'secondary' : 'ghost', size: 'xs', onClick: () => setDays(7), children: '7 天' }),
-      jsx(Button, { variant: days === 30 ? 'secondary' : 'ghost', size: 'xs', onClick: () => setDays(30), children: '30 天' }),
+      ...WINDOWS.map(w => jsx(Button, {
+        variant: win === w.id ? 'secondary' : 'ghost',
+        size: 'xs',
+        onClick: () => setWin(w.id),
+        children: w.label
+      }, w.id)),
       jsx(Button, { variant: 'outline', size: 'xs', onClick: refresh, children: query.isFetching ? '刷新中…' : '刷新' })
     ] })
   ] })

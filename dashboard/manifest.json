@@ -1,10 +1,10 @@
 {
   "name": "model-audit",
   "label": "Model Audit",
-  "description": "模型对账 + 性能统计：四视图（对账 / 分组 / 性能 / 认可管理），含首字·时长·吞吐与超载错误率",
+  "description": "模型对账后端 API（桌面 rail 页 /model-audit 消费）；仪表盘页面已下线（0.8.0 起只在桌面端展示）",
   "icon": "Shield",
-  "version": "0.7.4",
-  "tab": { "path": "/model-audit", "position": "after:analytics" },
+  "version": "0.8.0",
+  "tab": { "hidden": true },
   "entry": "dist/index.js",
   "api": "plugin_api.py"
 }

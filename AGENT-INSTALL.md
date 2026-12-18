@@ -6,15 +6,15 @@
 
 | 项 | 值 |
 |---|---|
-| 包版本 | `0.7.4`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
+| 包版本 | `0.8.0`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
 | 安装源 | 本文件所在的目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装，见 §3.1）；本说明书随插件一起装进去 |
 | 安装目标 | `<HERMES_HOME>/plugins/model-audit/` |
-| 派生目标 | 桌面半 `desktop/plugin.js`（1.0 redesign 的 rail「模型对账」页，含 TTFT / 总耗时 p50/p95 竖向柱状图；统一包桌面半为 opt-in）；仪表盘页面仍由仪表盘插件机制加载 |
+| 派生目标 | 桌面半 `desktop/plugin.js`（rail「模型对账」页，窗口 24 小时 / 7 天 / 30 天，含 TTFT / 总耗时 p50/p95 竖向柱状图；统一包桌面半为 opt-in）；**仪表盘页面已下线**（只留后端 API，由 manifest 的 `api` 挂载） |
 | 要改的配置 | `<HERMES_HOME>/config.yaml` 的 `plugins.enabled`（用 CLI 改，别手编 YAML） |
 | 外部依赖 | 运行时无（只用 Hermes 自带 venv 里的 fastapi + Python 标准库）。**安装时**：Git 安装需要系统 `git` 与网络（§3.1）；离线或无 `git` 走 §3.2 手工复制 |
 | 依赖的上游机制 | 插件 hook `post_api_request`（**公开契约内**）+ 内部符号 `agent.served_model.install_served_model_capture`（**契约外**，fail-open：符号缺失只降级为「无信号」，不报错、不影响主流程） |
 | 数据位置 | `$HH/plugin-data/model-audit/model_audit.db` —— **0.4.0 起脱离插件树**（见 §3.2 目录结构与 §7 卸载/更新） |
-| 需要人做的事 | ① 重启一次承载仪表盘的后端（桌面端 App / `hermes dashboard`）；② 在页面上目测一眼（§5.5） |
+| 需要人做的事 | ① 重启一次承载后端 API 的进程（桌面端 App / 网关）；② 在桌面端 rail 页 `/model-audit` 目测一眼（§5.5） |
 | 预计耗时 | 5 分钟 |
 
 **符号约定**（下文通用）：
@@ -29,7 +29,7 @@
 
 ## 1. 它是什么 / 它不做什么
 
-**是什么**：Hermes **仪表盘**的「模型对账」插件。逐次记录每次**主对话** API 调用的
+**是什么**：Hermes 的「模型对账」插件（桌面端 rail 页 `/model-audit`；仪表盘页面自 0.8.0 下线，只保留后端 API）。逐次记录每次**主对话** API 调用的
 「请求 alias → 上游实际返回的 model / 路由端点」（真值取自**响应头**），在 **Model Audit** 页对账：
 `✅ 一致 / 🟢 已认可 / ❌ 不匹配 / ⚠️ 新路由 / ⚠️ 体证不同 / ○ 仅体证 / ◌ 无自证 / — 无信号`。
 用途：发现中转**掉包 / 悄悄降级 / 换路由**；出问题时页面里留着 trace id（`x-opencode-log-id` / `x-trace-id`），
@@ -40,13 +40,13 @@
 | 半边 | 文件 | 作用 | 生效条件 |
 |---|---|---|---|
 | agent 半（**服务端**） | `__init__.py` + `model_audit_core.py` | 运行时给核心的 served-model 采集**包一层响应钩子**（白名单响应头按 session 暂存），并在 `post_api_request` hook 里把原始事实落库；**唯一负责建库 / 迁移**（register 时 `ensure_db`，幂等 + busy 重试）。库在 `$HH/plugin-data/model-audit/`（0.4.0 起） | agent/gateway 进程重启后 |
-| 后端半（**客户端**） | `dashboard/plugin_api.py` | FastAPI 路由 `/api/plugins/model-audit/{health,rows,summary,perf,approvals,settings,builtin,maintenance/prune}`；**只读探测 `schema_ready`，不建库、不改 schema**——库未就绪时读接口返回空结果 + `initialized:false`，写接口 503（绝不 500），单写者 ⇒ 无跨半竞态 | 该插件进 `plugins.enabled` **且** 承载仪表盘的后端进程重启 |
-| 页面半 | `dashboard/dist/index.js` | 仪表盘页（对账 / 分组统计 / 性能 / 认可管理 四视图） | 仪表盘刷新即加载 |
+| 后端半（**客户端**） | `dashboard/plugin_api.py` | FastAPI 路由 `/api/plugins/model-audit/{health,rows,summary,perf,approvals,settings,builtin,maintenance/prune}`；**只读探测 `schema_ready`，不建库、不改 schema**——库未就绪时读接口返回空结果 + `initialized:false`，写接口 503（绝不 500），单写者 ⇒ 无跨半竞态 | 该插件进 `plugins.enabled` **且** 承载后端 API 的进程重启（桌面端 App / 网关） |
+| 页面半（**已下线**） | `dashboard/dist/index.js` | 0.8.0 起改为 inert 空包：仪表盘不再有 Model Audit 页，对账只在桌面端 rail 页 `/model-audit`（`desktop/plugin.js`） | — |
 
 **它不做什么**（边界写死，别多做也别担心）：
 
 - **不消耗任何套餐额度**：不发起新的模型请求——只是搭在你已有的请求上读响应头。
-- **不发遥测**：唯一的对外网络就是本机仪表盘的 REST；没有任何第三方上报。
+- **不发遥测**：唯一的对外网络就是本机后端 API 的 REST（`/api/plugins/model-audit/*`）；没有任何第三方上报。
 - **不碰 API key**：不读、不打印、不落盘 key；响应头白名单里没有 `Authorization` / `Cookie`，DB 里也没有 key 列。
 - **不改 Hermes 源码文件**：只在运行时**内存里**包装一个函数（fail-open），源码树一个字节都不动。
 - **不记录消息正文**：只记元数据（模型名、端点、时间、tokens、finish_reason、会话 id 与标题）。
@@ -76,8 +76,8 @@ hermes config env-path      # 例：C:\Users\<you>\AppData\Local\hermes\.env
 | 1 | Hermes Agent **v0.21.6+**（见 §2.2） | `hermes --version`（本包在 **v0.23.1**（2026-11-11）与 **v1.0.0**（2026-12-09，`meta.patch_ok=1`、`calls` 持续增长）复核通过；v0.21.6 是所依赖符号的最早正式 release） | 先升级 Hermes 再装。版本不对会被清单硬门**干净拦下**（`requires hermes >=0.21.6, running …`），不是崩溃 |
 | 2 | **核心采集符号存在** | Windows：`& "$HH\hermes-agent\venv\Scripts\python.exe" -c "from agent import served_model as sm; print(callable(getattr(sm,'install_served_model_capture',None)))"`；macOS/Linux：`"$HH/hermes-agent/venv/bin/python" -c "from agent import served_model as sm; print(callable(getattr(sm,'install_served_model_capture',None)))"` → 期望 `True` | `False`：插件能装、页面能开，但**采不到数**（全「—无信号」）→ 先升级 Hermes |
 | 3 | 会话库存在（否则标题列只显示会话 id） | `test -f "$HH/state.db" && echo yes`（Windows：`Test-Path "$HH\state.db"`） | 可继续；标题列会是空/退化 |
-| 4 | 有仪表盘入口（页面长在那里） | `hermes dashboard --status`；没在跑就 `hermes dashboard`（默认 <http://127.0.0.1:9119/>） | 先请用户把仪表盘跑起来；数据照采，但看不到页面 |
-| 5 | 能写 `$HH` 且能重启仪表盘/App | 常规用户目录，一般没问题 | 权限问题交给用户 |
+| 4 | 有桌面端入口（页面长在那里） | 桌面端 App 正在用同一个网关：左侧 rail 打开「模型对账」（`/model-audit`） | 先请用户打开桌面端；数据照采，但看不到页面（`hermes dashboard` 的页面自 0.8.0 已下线） |
+| 5 | 能写 `$HH` 且能重启 App / 网关 | 常规用户目录，一般没问题 | 权限问题交给用户 |
 
 
 ### 2.2 版本对应关系（哪个 Hermes 装哪个插件版本）
@@ -145,20 +145,19 @@ hermes plugins install "file://<仓库根目录绝对路径>" --enable
 ```
 <HERMES_HOME>/plugins/model-audit/
 ├── AGENT-INSTALL.md             # 本说明书（随插件走；不参与附录 A 校验）
-├── plugin.yaml                  # 清单：name=model-audit, version=0.7.3, provides_hooks=[post_api_request]
+├── plugin.yaml                  # 清单：name=model-audit, version=0.8.0, provides_hooks=[post_api_request]
 ├── __init__.py                  # agent 半（响应钩子 + post_api_request 落库）
 ├── model_audit_core.py          # 共享核心（判定 / 认可 / 标题只读 / 清理 / 分组）
 ├── dashboard/
-│   ├── manifest.json            # tab.path=/model-audit（Analytics 之后）+ api=plugin_api.py
-│   ├── plugin_api.py            # 后端（读端点 + 认可/设置/清理写端点）
-│   └── dist/index.js            # 页面（四视图，ESM）
+│   ├── manifest.json            # tab.hidden=true（仪表盘页面已下线）+ api=plugin_api.py
+│   ├── plugin_api.py            # 后端 API（读端点 + 认可/设置/清理写端点）
+│   └── dist/index.js            # inert 空包（不再有仪表盘页面）
 ├── desktop/
-│   └── plugin.js                # 桌面半（rail 对账页 + 竖向柱状图）
+│   └── plugin.js                # 桌面半（rail 对账页 + 24h/7d/30d 窗口 + 竖向柱状图）
 └── tests/
     ├── test_audit_core.py       # 离线自检（§5.1 用）
     ├── test_agent_half.py
     ├── test_plugin_api.py
-    ├── smoke.mjs
     └── desktop_smoke.mjs
 ```
 
@@ -198,7 +197,7 @@ hermes plugins enable model-audit
 核对：
 
 ```bash
-hermes plugins list | grep -i model-audit      # 期望 Status = enabled，Version = 0.7.3
+hermes plugins list | grep -i model-audit      # 期望 Status = enabled，Version = 0.8.0
 hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才会报 WinError 32，见 §6）
 ```
 
@@ -207,14 +206,13 @@ hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才�
 后端半在承载进程**启动时**才导入 `plugin_api.py`；agent 半也要新进程才会挂钩子。所以：
 
 - 桌面端 App：**完全退出再打开**（不是只关窗口，托盘/后台也要退干净）；
-- 单独跑的仪表盘：`hermes dashboard --stop` 然后重新 `hermes dashboard`；
 - 常驻 gateway / CLI 会话：重启后生效（新会话即开始采集）。
 
 给用户的说法：
 
-> 插件已装好并启用。请**完全退出并重新打开** Hermes 桌面端 / 仪表盘服务。
-> 回来后打开仪表盘（`hermes dashboard`，默认 <http://127.0.0.1:9119/>），
-> 左侧导航 **Analytics 之后**应该出现「**Model Audit**」页；在里面能看到刚才之后新发生的调用逐条出现。
+> 插件已装好并启用。请**完全退出并重新打开** Hermes 桌面端（或重启网关）。
+> 回来后打开桌面端左侧 rail 的「**模型对账**」（`/model-audit`）；里面能看到刚才之后新发生的调用逐条出现。
+> （Web 仪表盘里不再有 Model Audit 页——0.8.0 已下线，只在桌面端展示。）
 
 ---
 
@@ -222,12 +220,11 @@ hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才�
 
 | 东西 | 什么时候生效 | 去哪里看 |
 |---|---|---|
-| 采集（agent 半） | 进程重启后的**下一次主对话 API 调用** | §5.4 只读查库 / 页面对账表 |
-| 后端路由 | 承载仪表盘的后端进程重启后 | §5.3 日志行 |
-| 页面 | 仪表盘刷新后（左侧导航 **Analytics 之后**，图标盾牌） | 浏览器打开仪表盘 |
+| 采集（agent 半） | 进程重启后的**下一次主对话 API 调用** | §5.4 只读查库 / 桌面 rail 页对账表 |
+| 后端路由 | 承载后端 API 的进程重启后（桌面端 App / 网关） | §5.3 日志行 |
+| 桌面 rail 页 | 桌面端重载插件（Capabilities → Plugins → Reload）或重开 App | 桌面端左侧 rail「模型对账」`/model-audit` |
 
-- 页面是**仪表盘（Web UI）的插件页**——不是桌面端 App 的 `Capabilities → Plugins` 里那种东西
-  （那里只会看到插件的启用状态，那是 Python 插件列表，不是本页面）。
+- 仪表盘（Web UI）里**不再有 Model Audit 页**（0.8.0 下线；`manifest.json` 的 `tab.hidden=true`、`dist/index.js` 是 inert 空包）。
 - 历史数据不受影响：装之前发生的调用不会补记（采集是逐次实时落库）。
 
 ---
@@ -236,7 +233,7 @@ hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才�
 
 ### 5.1 离线自检（最硬的一条，不依赖仪表盘）
 
-用 Hermes 自带 venv 的 python 跑包内 4 个 Python/Node 脚本加 1 个桌面 smoke（全部用**临时库**，不会写真实插件库）：
+用 Hermes 自带 venv 的 python 跑包内 3 个 Python 脚本加 1 个桌面 smoke（全部用**临时库**，不会写真实插件库）：
 
 ```powershell
 # Windows（pwsh）
@@ -247,7 +244,6 @@ $env:PYTHONPATH = "$HH\hermes-agent"
 & "$HH\hermes-agent\venv\Scripts\python.exe" tests\test_agent_half.py
 Remove-Item Env:PYTHONPATH
 & "$HH\hermes-agent\venv\Scripts\python.exe" tests\test_plugin_api.py
-& "$HH\node\node.exe" tests\smoke.mjs dashboard\dist\index.js
 & "$HH\node\node.exe" tests\desktop_smoke.mjs desktop\plugin.js
 ```
 
@@ -258,19 +254,17 @@ cd "$HH/plugins/model-audit"
 PYTHONPATH= "$HH/hermes-agent/venv/bin/python" tests/test_audit_core.py
 PYTHONPATH="$HH/hermes-agent" "$HH/hermes-agent/venv/bin/python" tests/test_agent_half.py
 PYTHONPATH= "$HH/hermes-agent/venv/bin/python" tests/test_plugin_api.py
-node tests/smoke.mjs dashboard/dist/index.js
 node tests/desktop_smoke.mjs desktop/plugin.js
 ```
 
-**期望**（5 条全为结尾 `FAILED: none` / `SMOKE: PASS` / `DESKTOP: PASS`，退出码 0）：
+**期望**（4 条全为结尾 `FAILED: none` / `DESKTOP: PASS`，退出码 0）：
 
 | 脚本 | PASS 条数（本包实测） | 结尾 |
 |---|---|---|
-| `test_audit_core.py` | 169 | `FAILED: none` |
+| `test_audit_core.py` | 171 | `FAILED: none` |
 | `test_agent_half.py` | 23 | `FAILED: none` |
-| `test_plugin_api.py` | 69 | `FAILED: none` |
-| `smoke.mjs` | 61 | `FAILED: none` |
-| `desktop_smoke.mjs` | 10 | `DESKTOP: PASS` |
+| `test_plugin_api.py` | 72 | `FAILED: none` |
+| `desktop_smoke.mjs` | 14 | `DESKTOP: PASS` |
 
 说明：`test_agent_half.py` 需要 `PYTHONPATH="$HERMES_HOME/hermes-agent"`（否则会缺 `hermes_scope`）；其余 Python 测试用 `PYTHONPATH=` 清空。全部不需要 key、不需要联网、不会碰真实数据；条数会随断言演进，**以末行 `FAILED: none` / `DESKTOP: PASS` 为准**。
 macOS/Linux 的 venv/node 路径若不同，按 §2.0 的规则自行替换（本包只在 Windows 上实跑过这两条路径）。
@@ -284,7 +278,7 @@ hermes plugins doctor model-audit
 期望（逐字读这两行，其余都别看）：
 
 ```
-  manifest: model-audit 0.7.3 (standalone)
+  manifest: model-audit 0.8.0 (standalone)
   registrations: 0 tool(s), 1 hook(s)
 ```
 
@@ -299,13 +293,13 @@ HH="$(dirname "$(hermes config path)")"
 grep -h "Mounted plugin API routes: /api/plugins/model-audit/" "$HH"/logs/*.log | tail -1
 ```
 
-期望（有该行即挂上；出现在承载仪表盘的那个进程的日志里，别只盯某一个文件）：
+期望（有该行即挂上；出现在承载后端 API 的那个进程的日志里（桌面端 App / 网关），别只盯某一个文件）：
 
 ```
 2026-09-30 11:47:56,522 INFO hermes_cli.web_server: Mounted plugin API routes: /api/plugins/model-audit/
 ```
 
-### 5.4 采集判活（关掉仪表盘也能查）
+### 5.4 采集判活（不依赖界面也能查）
 
 **只读**查库（必须带 `mode=ro`，因为插件同时在写）。Windows（pwsh）：
 
@@ -329,24 +323,18 @@ calls: (2708, 1790748617.796811)
  meta : {'retention_days': '90', 'capture_installed': '1790740076.0470893', 'patch_ok': '1', 'hermes_version': '1.0.0', ...}   # 样本取自 v1.0.0 实测
 ```
 
-1. `meta.patch_ok == '1'`（`0` = 采集钩子没装上 → 重启 App/dashboard 再来；还是 0 就看 §2.1 第 2 条）；
+1. `meta.patch_ok == '1'`（`0` = 采集钩子没装上 → 重启 App / 网关再来；还是 0 就看 §2.1 第 2 条）；
 2. **发一条消息后 `calls` 计数增长**（用普通对话发一句即可）——数字涨了 = 端到端通了。
 
 ### 5.5 界面确认（需要人在界面上看，你不能替他点）
 
-告诉用户，逐条确认：
+告诉用户：打开桌面端左侧 rail 的「模型对账」（`/model-audit`；仪表盘页面已下线，别去 `hermes dashboard` 找）。逐条确认：
 
-1. 仪表盘左侧导航 **Analytics 之后**有「**Model Audit**」，点开不报错；
-2. 顶部汇总卡有数字（近 N 天调用 / 一致 / 已认可 / 不匹配 / 新路由 / 体证不同 / 仅体证 / 无自证 / 无信号）；除「近 N 天调用」外，其余各卡之和 = 该数；
-3. 明细表有行：时间 / 会话（标题 + 会话 id·profile 第二行）/ provider（+端点第二行）/ 请求 alias / 上游 model（体证层带 body 第二行）/ 状态（彩色胶囊）/ 耗时（+finish 第二行）/ 操作；
-4. 刚发的那条消息出现在表里（顶部）；
-5. 任意一条 `⚠️新路由` / `❌不匹配` 的行点「**认可**」→ 变绿 `🟢已认可`，且不再出现在"只看异常"里；
-   「认可管理」页能删掉它并**恢复原判定**；
-6. 切「分组统计」：维度下拉（上游 model / alias / provider / 端点 / profile / 状态）切换正常，异常多的排最前；
-7. 主题切换（调色板）后页面配色跟随，无写死颜色；
-8. 浏览器 F12 控制台无红色报错，`/api/plugins/model-audit/*` 请求全 200。
-9. 切「性能」：provider 卡片显示「最近一次请求 alias」+ 首字 P50/P95 + 总时长 + 平均输出 + **超载/错误 N 次（错误率 x%）**；
-   明细表有 tok/s 与 finish 分布；切 24h / 7d / 30d 与分组维度会重新取数；`/perf` 失败时显示「性能数据加载失败」，**不能**显示成「该时间窗内没有调用」。
+1. 页面打开不报错：顶部四张卡（调用总数 / 对账异常 / 无自证 / HTTP 错误）+ 时间对照竖向柱状图 + 「按请求 alias」表 + 「当前模型性能」表；
+2. 窗口按钮有 **24 小时 / 7 天 / 30 天**：点「24 小时」副标题变成「最近 24 小时」，数据按 24 小时窗口重取（`/summary?hours=24`、`/perf?hours=24`）；点「7 天」「30 天」回到天窗口；
+3. 时间对照图可切 TTFT / 总耗时，图下有 p50 / p95 两根柱；
+4. 刚发的那条消息之后，调用总数增长（`calls` 变化）；
+5. 渲染进程控制台无红色报错，`/api/plugins/model-audit/*` 请求全 200。
 
 上面都对 = 验收通过。任何一条不对 → 查 §6。
 
@@ -356,7 +344,7 @@ calls: (2708, 1790748617.796811)
 
 | 现象 | 最可能的原因 | 处理 |
 |---|---|---|
-| 仪表盘左侧没有「Model Audit」 | 后端半没被导入（`plugins.enabled` 没生效 / 没重启）；或打开的不是仪表盘（Web UI） | §3.3 核对 `hermes plugins list`；§3.4 重启；§5.3 看挂载日志 |
+| 桌面 rail 里没有「模型对账」或打不开 | 桌面半没加载（Capabilities → Plugins 未打开 / 未 Reload）；或后端半没被导入（`plugins.enabled` 没生效 / 没重启） | §3.3 核对 `hermes plugins list`；§3.4 重启；§5.3 看挂载日志 |
 | 页面在，但 `/api/plugins/model-audit/*` 404 | 后端没挂载（**enable 与重启的顺序反了**：白名单要在重启之前写好） | 重跑 §3.3 → §3.4（再重启一次即好） |
 | 页面在但**没有任何数据** | ① 采集钩子没装（`meta.patch_ok=0`）；② 装完还没发生过主对话调用 | §5.4 查 `patch_ok`；发一条消息再看 |
 | 页面能开但**全是 0 / 空表**，接口带 `initialized: false` | **正常**：这台设备还没有任何 agent 进程跑过（schema 由 agent 半 = 服务端创建），本来就没有数据可显示 | 启动一次桌面端 / 网关 / CLI（agent 半会建库），数据随后自动出现 |
@@ -366,7 +354,7 @@ calls: (2708, 1790748617.796811)
 | 「只看异常」里出现一堆「⚠️ 新路由」 | 上游走了不同端点（换机房/路由池是常态） | 对确认无问题的组合点「认可」/「仅模型」放行，或让维护者加进内置标准 |
 | 某行 `profile` 显示成路径 | 旧行缺 `profile_name`（老数据） | 新行正常；旧行可忽略或让维护者回填 |
 | 标题列为空 | 该会话 `title` 为 NULL（压缩产生的父会话本来就没有标题；已实现沿子会话链取） | 属正常；若**所有**行都空，查 §2.1 第 3 条 |
-| 分组统计「共 0 组」 | 后端是旧进程（`group_by` 是后加参数） | 重启承载仪表盘的后端 |
+| 分组统计「共 0 组」 | 后端是旧进程（`group_by` 是后加参数） | 重启承载后端 API 的进程 |
 | `hermes plugins update` / `--force` 重装时报 **`WinError 32 另一个程序正在使用此文件`**（目录改名失败） | Windows 上插件目录被某个进程占着——**某个终端的工作目录正停在插件目录里**，或探针/杀软句柄没释放（0.4.0 起 SQLite 已移出插件树，不再是占用源） | 把那个终端 `cd` 出去、关掉相关进程再重试；不行就改用「新目录覆盖 + 重启」的方式 |
 | Windows 上 doctor 报 `WinError 32`（**仅 ≤0.3.0**） | 库在插件树内、被插件自己开着，doctor 拷不动 | 升级到 **0.4.0**（库移出插件树 = 根因消失）；旧版忽略即可 |
 | 提示"找不到 venv python" | Hermes 安装方式不同（非 git / 非 venv 布局） | 用 `hermes plugins doctor`（§5.2）+ §5.4 只读查库 + §5.5 界面判活 |
@@ -418,26 +406,25 @@ rm -rf "$HH/plugins/model-audit"
 
 ## 附录 A：文件清单与校验和
 
-安装完在 `$HH/plugins/model-audit/` 下应恰好是这 16 个文件（含仓库根 `README.md` / `.gitignore` / `.gitattributes`） + 两份文档 `AGENT-INSTALL.md`、`CHANGELOG.md`（文档不参与校验；`__pycache__/` 是运行期产物；`data/` 只在从 ≤0.3.0 升级时出现，且只剩 `*.migrated` 退场文件）：
+安装完在 `$HH/plugins/model-audit/` 下应恰好是这 15 个文件（含仓库根 `README.md` / `.gitignore` / `.gitattributes`） + 两份文档 `AGENT-INSTALL.md`、`CHANGELOG.md`（文档不参与校验；`__pycache__/` 是运行期产物；`data/` 只在从 ≤0.3.0 升级时出现，且只剩 `*.migrated` 退场文件）：
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `plugin.yaml` | 1072 | `6af6b32c9f24433b611c0c7e5620383a5a0100739e2c8a7e0b6690a742e2e779` |
+| `plugin.yaml` | 1134 | `5124172029f278a08d3c00cc96f2acc2a743e04f355a7aec5a44c038407a17cb` |
 | `__init__.py` | 11195 | `12d33472ae0cbe19ed217256a9302a70d7a3016dd79aeef198b5eed97a86ffd1` |
-| `model_audit_core.py` | 55856 | `83cd0e63cfd9e7f6284c1ace29349ac515552e51f0547a10ade012ad796edc60` |
-| `dashboard/manifest.json` | 369 | `0b27f67a648016621ed275f5c19a75887b5c8649c630a9789cd899126671c1ca` |
-| `dashboard/plugin_api.py` | 10974 | `ce5b01ccd0237877573efb98e6619cc255eb5731a113b0e01fb513d46c5ac523` |
-| `dashboard/dist/index.js` | 45297 | `430250509163d106dc93440c3fc3ef61e4451053424bab60a24f9e644d626a85` |
-| `desktop/plugin.js` | 17119 | `edbcd5355546d2ab3ec8ccbf1951d890327bb32df9945f57816dfbb54d883f3b` |
-| `tests/test_audit_core.py` | 43111 | `79551cc397184e9b8fd72ad13363108ed51e8c27fe6e7915493b5b04f76cd607` |
+| `model_audit_core.py` | 56061 | `c32f8c9ad33552c4e43eaeb4d7e999cc6aebec54f9ce8530c582d1b6d25e7d9f` |
+| `dashboard/manifest.json` | 326 | `e8a8aa2d9b162594afd73eb5ad789a88ea1d1b9f9c69242500037510592ee8fd` |
+| `dashboard/plugin_api.py` | 11300 | `f33a8929531e7efbac105bd51457a83256824e737fe5f393cd2f1130ac38a11e` |
+| `dashboard/dist/index.js` | 432 | `716c05669227379048d3d3b985cdba6d1dbe8313e2fb2eba327c8f356a8f1fbf` |
+| `desktop/plugin.js` | 17480 | `206d1519a5feb163e5a4e96fd8acfa8e8de71dc192cb3b97ee018bf32814c163` |
+| `tests/test_audit_core.py` | 44426 | `8b1f66c2b25396253a5407064409a1e3305d747ded05f931f65f9ade6ffc2316` |
 | `tests/test_agent_half.py` | 6565 | `6b40bd5129dc7ab66d0370403069dc39123f4baa6619979f3c83da49758c4269` |
-| `tests/test_plugin_api.py` | 15676 | `cbb6d188801bab19635297e9d3d342b2173644ea9b4b7d37439894d7b9d2aac7` |
-| `tests/smoke.mjs` | 18730 | `cc8fb56f29a59e2fa1485d13fe7534193cb20ee6457814cc2402ef983b308dd3` |
-| `tests/desktop_smoke.mjs` | 6217 | `798aede73553985326a4b165540c1b8b2c2de6df03cfb4004079fc98d591994b` |
-| `README.md` | 984 | `526d8cedd2b9aa142f76fa0478c6649db8bb37bdf17f8308be7ad1c3a2b85b31` |
+| `tests/test_plugin_api.py` | 17012 | `6305975a07617c689ff707526fdbb3a77a86f12a45ef20fbf8d4d8d7b3b62a3b` |
+| `tests/desktop_smoke.mjs` | 8272 | `fef00ce0bc4ea920301b5505b3c05975a65d466dcfaf57994f499f7eb574e545` |
+| `README.md` | 1208 | `aa168ffc01ec69b24ca766f8413646a622b92c52231cbbb3301b3703a19d41b8` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
-| `AGENTS.md` | 5292 | `fd624502e335df792f86ff46755202cf89c53d068e1030b77649e3312bba07b4` |
+| `AGENTS.md` | 5423 | `8816f4106a7d689fc78b00b8e8c659c621d64545d174bf628d11c3687efa329b` |
 
 自查（可选）：
 
@@ -449,8 +436,10 @@ cd "$HH/plugins/model-audit" && find . -type f -not -name 'AGENT-INSTALL.md' -no
 
 ## 附录 B：English TL;DR
 
-`model-audit` is a **Hermes dashboard** plugin (three halves: agent-side `post_api_request` hook +
-runtime response-header capture; FastAPI backend under `dashboard/`; an ESM page bundle). It records,
+`model-audit` is a Hermes plugin (agent-side `post_api_request` hook + runtime response-header
+capture; FastAPI backend under `dashboard/plugin_api.py`; a desktop rail page `desktop/plugin.js` —
+the dashboard page was retired in 0.8.0: `dashboard/dist/index.js` is an inert stub and
+`tab.hidden=true`). It records,
 per main-conversation API call, the **requested alias vs the model/endpoint the upstream actually
 served** (read from response headers such as `x-opencode-upstream-model-id` / `x-litellm-model-id`),
 and surfaces them on a **Model Audit** page (reconciliation table / group-by statistics / approvals).
@@ -463,11 +452,13 @@ Install (agent-executed):
    `hermes plugins install "file://<repo-root>" --enable` (on Windows the file URL must be `file://C:/…`, two slashes).
    Manual copy still works as the offline fallback.
 2. `hermes plugins enable model-audit` (needed for the Python backend to be imported).
-3. Ask the user to fully restart the dashboard-bearing backend (desktop app / `hermes dashboard`).
+3. Ask the user to fully restart the desktop app / gateway (the API backend loads at process start)
+   and reload desktop plugins.
 4. Verify for real: run the four bundled test scripts with the bundled venv python / any node ≥ 18
    (expect `FAILED: none`), read the `manifest:` + `registrations:` lines of `hermes plugins doctor`
    (on Windows a doctor `WinError 32` is a ≤0.3.0 symptom: 0.4.0+ must not print it; an
    `update`/reinstall `WinError 32` is a separate file-lock issue — see §6), grep the
    `Mounted plugin API routes: /api/plugins/model-audit/` log line, and confirm `meta.patch_ok = 1`
    plus a growing `calls` count with the read-only sqlite probe (§5.4).
-5. The page appears in the Hermes **dashboard** sidebar right after "Analytics". Troubleshooting: §6.
+5. Open the desktop app's left rail 「模型对账」 (`/model-audit`); the dashboard (web UI) has no
+   Model Audit page since 0.8.0. Troubleshooting: §6.
