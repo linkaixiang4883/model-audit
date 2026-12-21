@@ -4,7 +4,7 @@ Hermes Agent 插件。**本目录就是插件根**；本文件位于该仓库的
 
 ## Layout
 
-`__init__.py`（agent 半 / 采集钩子）· `model_audit_core.py`（schema/查询）· `dashboard/`（`plugin_api.py` + manifest 的 `api` 挂载；仪表盘页面 0.8.0 已下线，`dist/index.js` 是 inert 空包）· `desktop/plugin.js`（rail 对账页）· `tests/`（含 `desktop_smoke.mjs`）。
+`__init__.py`（agent 半 / 采集钩子）· `model_audit_core.py`（schema/查询）· `dashboard/`（`plugin_api.py` + manifest 的 `api` 挂载；仪表盘页面 0.8.0 已下线，`dist/index.js` 是 inert 空包）· `desktop/plugin.js`（rail 对账页 + Settings ▸ Plugins 设置页）· `tests/`（含 `desktop_smoke.mjs`）。
 
 ## Commands
 
@@ -35,6 +35,7 @@ hermes plugins validate .
 - **采集三段落点**：`register()` → `install_capture()` 包装 `agent.served_model.install_served_model_capture`（fail-open）；包装往 httpx 客户端追加 response hook，2xx 时按白名单取头（`x-litellm-model-id` / `x-opencode-*` / `x-trace-id` / `cf-ray` 等）按 `session_id` 存一次性槽位（最多 64 个，**懒解析当前 agent**——压缩换 agent、复用客户端也有效）；`post_api_request` → `_consume()` 一次性取槽 + ±5 秒时间窗 → `core.build_row()` → `core.insert_call()`。只写元数据（模型 / 端点 / token / 耗时 / 会话 id），**不写 prompt 与回复正文**。
 - **状态分层**：库内 `status` 只有 `ok` / `mismatch` / `no_signal` 三个事实态；`approved` / `new_route` / `body_only` / `body_mismatch` / `no_attestation` 是查询期按「内置标准 → 认可表 → 体证层」算出的展示态，原始记录只增不改。`no_signal` 不等于异常。
 - **库与诊断**：`$HERMES_HOME/plugin-data/model-audit/model_audit.db`（`shared_home()` 用进程级 home，保证 agent 半与后端半解析到同一处）；同目录诊断文件 `capture-debug.jsonl`（512 KB 上限，留最近 300 行）。
+- **设置页**：桌面半向 Settings ▸ Plugins 注册「模型对账」（`ctx.registerSettingsPage`），调已有 `GET/PUT /settings` 与 `POST /maintenance/prune`（保留天数 1–3650；清理两步确认；旧宿主无该 API 自动跳过）——无新后端契约、无插件状态文件。
 - **排「无信号」**：先只读查 `meta.patch_ok`（`1` = 钩子装上）、`calls` 行数是否在涨，再看 `capture-debug.jsonl` 的 `resp` / `hook` 行；压缩后整片无信号先查懒解析是否失效。
 - **已知限制**：依赖内部符号 `agent.served_model.install_served_model_capture`，`validate` 会报 `⚠ private core imports`（警告不拦截，登记见主仓 §11.3），符号消失只降级为「无信号」；`BUILTIN_RULES` 是代码常量、UI 只读，增改要改代码并在发布时 bump；`opencode-go` / `commandcode` 结构性无自证（body 是别名回声），只标 `no_attestation`、只能记调用/用量/耗时；清理只有手动 `prune`（`retention_days` 仅作显示/清理参数），无自动清理。
 - 判定顺序、认可规则、两层证据与接口参数见技能 `model-audit`，本节不抄第二份。

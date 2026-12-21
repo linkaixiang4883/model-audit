@@ -3,7 +3,7 @@
   "label": "Model Audit",
   "description": "模型对账后端 API（桌面 rail 页 /model-audit 消费）；仪表盘页面已下线（0.8.0 起只在桌面端展示）",
   "icon": "Shield",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "tab": { "hidden": true },
   "entry": "dist/index.js",
   "api": "plugin_api.py"

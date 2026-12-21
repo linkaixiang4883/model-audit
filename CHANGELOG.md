@@ -4,6 +4,12 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)；**版本真源是 `plugin.yaml` 的 `version`**，本文件与它同步。
 小节标题保持英文（Added / Changed / Fixed / Removed / Security），条目用中文。
 
+## [0.9.0] - 2026-12-21
+
+### Added
+
+- 接入桌面 **Settings ▸ Plugins** 统一设置页：`desktop/plugin.js` 注册 `ctx.registerSettingsPage({ id: 'settings', title: '模型对账', … })`，页面提供保留天数（读 `GET /settings`、写 `PUT /settings`，1–3650 校验）与「立即清理」（两步确认后 `POST /maintenance/prune`，显示删除条数）；全部走已有 REST，无新后端契约/状态文件；旧宿主（无 `registerSettingsPage`）自动跳过。
+
 ## [0.8.0] - 2026-12-18
 
 ### Added

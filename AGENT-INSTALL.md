@@ -6,15 +6,15 @@
 
 | 项 | 值 |
 |---|---|
-| 包版本 | `0.8.0`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
+| 包版本 | `0.9.0`（与本仓库 `model-audit/` 当前文件逐字节一致，sha256 见附录 A） |
 | 安装源 | 本文件所在的目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装，见 §3.1）；本说明书随插件一起装进去 |
 | 安装目标 | `<HERMES_HOME>/plugins/model-audit/` |
-| 派生目标 | 桌面半 `desktop/plugin.js`（rail「模型对账」页，窗口 24 小时 / 7 天 / 30 天，含 TTFT / 总耗时 p50/p95 竖向柱状图；统一包桌面半为 opt-in）；**仪表盘页面已下线**（只留后端 API，由 manifest 的 `api` 挂载） |
+| 派生目标 | 桌面半 `desktop/plugin.js`（rail「模型对账」页，窗口 24 小时 / 7 天 / 30 天，含 TTFT / 总耗时 p50/p95 竖向柱状图 + **Settings ▸ Plugins → 模型对账** 设置页（保留天数 / 立即清理）；统一包桌面半为 opt-in）；**仪表盘页面已下线**（只留后端 API，由 manifest 的 `api` 挂载） |
 | 要改的配置 | `<HERMES_HOME>/config.yaml` 的 `plugins.enabled`（用 CLI 改，别手编 YAML） |
 | 外部依赖 | 运行时无（只用 Hermes 自带 venv 里的 fastapi + Python 标准库）。**安装时**：Git 安装需要系统 `git` 与网络（§3.1）；离线或无 `git` 走 §3.2 手工复制 |
 | 依赖的上游机制 | 插件 hook `post_api_request`（**公开契约内**）+ 内部符号 `agent.served_model.install_served_model_capture`（**契约外**，fail-open：符号缺失只降级为「无信号」，不报错、不影响主流程） |
 | 数据位置 | `$HH/plugin-data/model-audit/model_audit.db` —— **0.4.0 起脱离插件树**（见 §3.2 目录结构与 §7 卸载/更新） |
-| 需要人做的事 | ① 重启一次承载后端 API 的进程（桌面端 App / 网关）；② 在桌面端 rail 页 `/model-audit` 目测一眼（§5.5） |
+| 需要人做的事 | ① 重启一次承载后端 API 的进程（桌面端 App / 网关）；② 在桌面端 rail 页 `/model-audit` 与 Settings ▸ Plugins → 模型对账 目测一眼（§5.5） |
 | 预计耗时 | 5 分钟 |
 
 **符号约定**（下文通用）：
@@ -29,7 +29,7 @@
 
 ## 1. 它是什么 / 它不做什么
 
-**是什么**：Hermes 的「模型对账」插件（桌面端 rail 页 `/model-audit`；仪表盘页面自 0.8.0 下线，只保留后端 API）。逐次记录每次**主对话** API 调用的
+**是什么**：Hermes 的「模型对账」插件（桌面端 rail 页 `/model-audit` + Settings ▸ Plugins → 模型对账；仪表盘页面自 0.8.0 下线，只保留后端 API）。逐次记录每次**主对话** API 调用的
 「请求 alias → 上游实际返回的 model / 路由端点」（真值取自**响应头**），在 **Model Audit** 页对账：
 `✅ 一致 / 🟢 已认可 / ❌ 不匹配 / ⚠️ 新路由 / ⚠️ 体证不同 / ○ 仅体证 / ◌ 无自证 / — 无信号`。
 用途：发现中转**掉包 / 悄悄降级 / 换路由**；出问题时页面里留着 trace id（`x-opencode-log-id` / `x-trace-id`），
@@ -41,7 +41,7 @@
 |---|---|---|---|
 | agent 半（**服务端**） | `__init__.py` + `model_audit_core.py` | 运行时给核心的 served-model 采集**包一层响应钩子**（白名单响应头按 session 暂存），并在 `post_api_request` hook 里把原始事实落库；**唯一负责建库 / 迁移**（register 时 `ensure_db`，幂等 + busy 重试）。库在 `$HH/plugin-data/model-audit/`（0.4.0 起） | agent/gateway 进程重启后 |
 | 后端半（**客户端**） | `dashboard/plugin_api.py` | FastAPI 路由 `/api/plugins/model-audit/{health,rows,summary,perf,approvals,settings,builtin,maintenance/prune}`；**只读探测 `schema_ready`，不建库、不改 schema**——库未就绪时读接口返回空结果 + `initialized:false`，写接口 503（绝不 500），单写者 ⇒ 无跨半竞态 | 该插件进 `plugins.enabled` **且** 承载后端 API 的进程重启（桌面端 App / 网关） |
-| 页面半（**已下线**） | `dashboard/dist/index.js` | 0.8.0 起改为 inert 空包：仪表盘不再有 Model Audit 页，对账只在桌面端 rail 页 `/model-audit`（`desktop/plugin.js`） | — |
+| 页面半（**已下线**） | `dashboard/dist/index.js` | 0.8.0 起改为 inert 空包：仪表盘不再有 Model Audit 页，对账在桌面端 rail 页 `/model-audit` 与 Settings ▸ Plugins → 模型对账（`desktop/plugin.js`） | — |
 
 **它不做什么**（边界写死，别多做也别担心）：
 
@@ -145,7 +145,7 @@ hermes plugins install "file://<仓库根目录绝对路径>" --enable
 ```
 <HERMES_HOME>/plugins/model-audit/
 ├── AGENT-INSTALL.md             # 本说明书（随插件走；不参与附录 A 校验）
-├── plugin.yaml                  # 清单：name=model-audit, version=0.8.0, provides_hooks=[post_api_request]
+├── plugin.yaml                  # 清单：name=model-audit, version=0.9.0, provides_hooks=[post_api_request]
 ├── __init__.py                  # agent 半（响应钩子 + post_api_request 落库）
 ├── model_audit_core.py          # 共享核心（判定 / 认可 / 标题只读 / 清理 / 分组）
 ├── dashboard/
@@ -153,7 +153,7 @@ hermes plugins install "file://<仓库根目录绝对路径>" --enable
 │   ├── plugin_api.py            # 后端 API（读端点 + 认可/设置/清理写端点）
 │   └── dist/index.js            # inert 空包（不再有仪表盘页面）
 ├── desktop/
-│   └── plugin.js                # 桌面半（rail 对账页 + 24h/7d/30d 窗口 + 竖向柱状图）
+│   └── plugin.js                # 桌面半（rail 对账页 + 24h/7d/30d 窗口 + 竖向柱状图 + Settings ▸ Plugins 设置页）
 └── tests/
     ├── test_audit_core.py       # 离线自检（§5.1 用）
     ├── test_agent_half.py
@@ -197,7 +197,7 @@ hermes plugins enable model-audit
 核对：
 
 ```bash
-hermes plugins list | grep -i model-audit      # 期望 Status = enabled，Version = 0.8.0
+hermes plugins list | grep -i model-audit      # 期望 Status = enabled，Version = 0.9.0
 hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才会报 WinError 32，见 §6）
 ```
 
@@ -223,6 +223,7 @@ hermes plugins doctor model-audit              # 读法见 §5.2（≤0.3.0 才�
 | 采集（agent 半） | 进程重启后的**下一次主对话 API 调用** | §5.4 只读查库 / 桌面 rail 页对账表 |
 | 后端路由 | 承载后端 API 的进程重启后（桌面端 App / 网关） | §5.3 日志行 |
 | 桌面 rail 页 | 桌面端重载插件（Capabilities → Plugins → Reload）或重开 App | 桌面端左侧 rail「模型对账」`/model-audit` |
+| 桌面 Settings 设置页 | 同桌面半：重载桌面插件或重开 App | Settings ▸ Plugins → 模型对账 |
 
 - 仪表盘（Web UI）里**不再有 Model Audit 页**（0.8.0 下线；`manifest.json` 的 `tab.hidden=true`、`dist/index.js` 是 inert 空包）。
 - 历史数据不受影响：装之前发生的调用不会补记（采集是逐次实时落库）。
@@ -264,7 +265,7 @@ node tests/desktop_smoke.mjs desktop/plugin.js
 | `test_audit_core.py` | 171 | `FAILED: none` |
 | `test_agent_half.py` | 23 | `FAILED: none` |
 | `test_plugin_api.py` | 72 | `FAILED: none` |
-| `desktop_smoke.mjs` | 14 | `DESKTOP: PASS` |
+| `desktop_smoke.mjs` | 23 | `DESKTOP: PASS` |
 
 说明：`test_agent_half.py` 需要 `PYTHONPATH="$HERMES_HOME/hermes-agent"`（否则会缺 `hermes_scope`）；其余 Python 测试用 `PYTHONPATH=` 清空。全部不需要 key、不需要联网、不会碰真实数据；条数会随断言演进，**以末行 `FAILED: none` / `DESKTOP: PASS` 为准**。
 macOS/Linux 的 venv/node 路径若不同，按 §2.0 的规则自行替换（本包只在 Windows 上实跑过这两条路径）。
@@ -278,7 +279,7 @@ hermes plugins doctor model-audit
 期望（逐字读这两行，其余都别看）：
 
 ```
-  manifest: model-audit 0.8.0 (standalone)
+  manifest: model-audit 0.9.0 (standalone)
   registrations: 0 tool(s), 1 hook(s)
 ```
 
@@ -335,6 +336,7 @@ calls: (2708, 1790748617.796811)
 3. 时间对照图可切 TTFT / 总耗时，图下有 p50 / p95 两根柱；
 4. 刚发的那条消息之后，调用总数增长（`calls` 变化）；
 5. 渲染进程控制台无红色报错，`/api/plugins/model-audit/*` 请求全 200。
+6. **Settings ▸ Plugins → 模型对账**：打开后「保留天数」显示当前值（默认 30，来自 `GET /settings`）；改成别的整数点「保存」出现「已保存：保留 N 天」；点「立即清理」→ 出现确认按钮 → 确认后提示「已清理 N 条…」（`POST /maintenance/prune`）。
 
 上面都对 = 验收通过。任何一条不对 → 查 §6。
 
@@ -345,6 +347,7 @@ calls: (2708, 1790748617.796811)
 | 现象 | 最可能的原因 | 处理 |
 |---|---|---|
 | 桌面 rail 里没有「模型对账」或打不开 | 桌面半没加载（Capabilities → Plugins 未打开 / 未 Reload）；或后端半没被导入（`plugins.enabled` 没生效 / 没重启） | §3.3 核对 `hermes plugins list`；§3.4 重启；§5.3 看挂载日志 |
+| Settings ▸ Plugins 里没有「模型对账」 | 桌面半未重载，或桌面宿主旧版没有 `registerSettingsPage`（v1.0.x 起才有） | 重载桌面插件 / 重开 App；升级桌面端 |
 | 页面在，但 `/api/plugins/model-audit/*` 404 | 后端没挂载（**enable 与重启的顺序反了**：白名单要在重启之前写好） | 重跑 §3.3 → §3.4（再重启一次即好） |
 | 页面在但**没有任何数据** | ① 采集钩子没装（`meta.patch_ok=0`）；② 装完还没发生过主对话调用 | §5.4 查 `patch_ok`；发一条消息再看 |
 | 页面能开但**全是 0 / 空表**，接口带 `initialized: false` | **正常**：这台设备还没有任何 agent 进程跑过（schema 由 agent 半 = 服务端创建），本来就没有数据可显示 | 启动一次桌面端 / 网关 / CLI（agent 半会建库），数据随后自动出现 |
@@ -410,21 +413,21 @@ rm -rf "$HH/plugins/model-audit"
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `plugin.yaml` | 1134 | `5124172029f278a08d3c00cc96f2acc2a743e04f355a7aec5a44c038407a17cb` |
+| `plugin.yaml` | 1134 | `1c2e0fe9d8a06b562bfe7e88de2b7a1cf8c854bc99f26ab73ef989f3b474aa40` |
 | `__init__.py` | 11195 | `12d33472ae0cbe19ed217256a9302a70d7a3016dd79aeef198b5eed97a86ffd1` |
 | `model_audit_core.py` | 56061 | `c32f8c9ad33552c4e43eaeb4d7e999cc6aebec54f9ce8530c582d1b6d25e7d9f` |
-| `dashboard/manifest.json` | 326 | `e8a8aa2d9b162594afd73eb5ad789a88ea1d1b9f9c69242500037510592ee8fd` |
+| `dashboard/manifest.json` | 326 | `31e08b35fde4e99a64d9efcfb9d154f3631f103017cbd0d5b795686839a6d127` |
 | `dashboard/plugin_api.py` | 11300 | `f33a8929531e7efbac105bd51457a83256824e737fe5f393cd2f1130ac38a11e` |
 | `dashboard/dist/index.js` | 432 | `716c05669227379048d3d3b985cdba6d1dbe8313e2fb2eba327c8f356a8f1fbf` |
-| `desktop/plugin.js` | 17480 | `206d1519a5feb163e5a4e96fd8acfa8e8de71dc192cb3b97ee018bf32814c163` |
+| `desktop/plugin.js` | 24007 | `639eb23cfe77b66d469ed0412917ebc21a4198e3612397c876cd221391589b7d` |
 | `tests/test_audit_core.py` | 44426 | `8b1f66c2b25396253a5407064409a1e3305d747ded05f931f65f9ade6ffc2316` |
 | `tests/test_agent_half.py` | 6565 | `6b40bd5129dc7ab66d0370403069dc39123f4baa6619979f3c83da49758c4269` |
 | `tests/test_plugin_api.py` | 17012 | `6305975a07617c689ff707526fdbb3a77a86f12a45ef20fbf8d4d8d7b3b62a3b` |
-| `tests/desktop_smoke.mjs` | 8272 | `fef00ce0bc4ea920301b5505b3c05975a65d466dcfaf57994f499f7eb574e545` |
-| `README.md` | 1208 | `aa168ffc01ec69b24ca766f8413646a622b92c52231cbbb3301b3703a19d41b8` |
+| `tests/desktop_smoke.mjs` | 12028 | `a94092ef3e982f057ba26938132895b74d4751ab68c4248abfb1452fd9b3670d` |
+| `README.md` | 1308 | `cb022168cb2133d716f4188e351b4509540de115bb1651335364428953433ec0` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
-| `AGENTS.md` | 5423 | `8816f4106a7d689fc78b00b8e8c659c621d64545d174bf628d11c3687efa329b` |
+| `AGENTS.md` | 5761 | `fc951c5ba0c1cea802e93822b9f335a04ea81f4b58f42bc4b4edeaa2edcffd69` |
 
 自查（可选）：
 
@@ -437,7 +440,8 @@ cd "$HH/plugins/model-audit" && find . -type f -not -name 'AGENT-INSTALL.md' -no
 ## 附录 B：English TL;DR
 
 `model-audit` is a Hermes plugin (agent-side `post_api_request` hook + runtime response-header
-capture; FastAPI backend under `dashboard/plugin_api.py`; a desktop rail page `desktop/plugin.js` —
+capture; FastAPI backend under `dashboard/plugin_api.py`; a desktop rail page `desktop/plugin.js`
+plus a Settings ▸ Plugins page (retention days + immediate prune) —
 the dashboard page was retired in 0.8.0: `dashboard/dist/index.js` is an inert stub and
 `tab.hidden=true`). It records,
 per main-conversation API call, the **requested alias vs the model/endpoint the upstream actually
@@ -460,5 +464,6 @@ Install (agent-executed):
    `update`/reinstall `WinError 32` is a separate file-lock issue — see §6), grep the
    `Mounted plugin API routes: /api/plugins/model-audit/` log line, and confirm `meta.patch_ok = 1`
    plus a growing `calls` count with the read-only sqlite probe (§5.4).
-5. Open the desktop app's left rail 「模型对账」 (`/model-audit`); the dashboard (web UI) has no
+5. Open the desktop app's left rail 「模型对账」 (`/model-audit`) and Settings ▸ Plugins → 模型对账
+   (retention days + immediate prune); the dashboard (web UI) has no
    Model Audit page since 0.8.0. Troubleshooting: §6.

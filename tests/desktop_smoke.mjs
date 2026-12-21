@@ -47,6 +47,8 @@ const HEALTH = { initialized: true, rows: 10, last_row_ts: Math.floor(Date.now()
   meta: { patch_ok: '1' }, db_path: '<test>/model_audit.db' };
 export function useQuery(opts) {
   if (opts && typeof opts.queryFn === 'function') opts.queryFn();
+  if (opts && Array.isArray(opts.queryKey) && opts.queryKey[1] === 'settings')
+    return { data: { retention_days: '30', initialized: true }, isPending: false, isFetching: false, isError: false };
   return { data: { summary: SUMMARY, perf: PERF, health: HEALTH }, isPending: false, isFetching: false, isError: false };
 }
 `)
@@ -54,6 +56,7 @@ writeModule('react/package.json', JSON.stringify({ name: 'react', type: 'module'
 writeModule('react/index.js', `
 let cells = []; let cursor = 0;
 export function __resetHookCursor(){ cursor = 0; }
+export function __resetHooks(){ cells = []; cursor = 0; }
 export function useState(v){ const i = cursor++; if (cells[i] === undefined) cells[i] = v;
   return [cells[i], n => { cells[i] = typeof n === 'function' ? n(cells[i]) : n }]; }
 export function useRef(v){ const i = cursor++; if (cells[i] === undefined) cells[i] = { current: v }; return cells[i]; }
@@ -72,15 +75,22 @@ check('② id = model-audit', mod.default && mod.default.id === 'model-audit', m
 check('③ register 是函数', mod.default && typeof mod.default.register === 'function')
 
 const registered = []
+const settingsPages = []
 globalThis.__calls = []
+globalThis.__restCalls = []
 const ctx = {
-  rest: async (p) => {
+  rest: async (p, opts) => {
     globalThis.__calls.push(p)
+    globalThis.__restCalls.push({ path: p, opts: opts || null })
     if (p.startsWith('/summary')) return { initialized: true, totals: {}, by_alias: [] }
     if (p.startsWith('/perf')) return { initialized: true, errors: {}, current: [] }
+    if (p === '/settings' && opts && opts.method === 'PUT') return { ok: true, retention_days: String(opts.body.retention_days) }
+    if (p === '/settings') return { initialized: true, retention_days: '30' }
+    if (p === '/maintenance/prune') return { ok: true, deleted: 3, retention_days: '45' }
     return { initialized: true, rows: 0, meta: {} }
   },
-  register: (c) => { registered.push(c); return () => {} }
+  register: (c) => { registered.push(c); return () => {} },
+  registerSettingsPage: (p) => { settingsPages.push(p); return () => {} }
 }
 mod.default.register(ctx)
 const route = registered.find(c => c.area === 'routes')
@@ -91,12 +101,13 @@ check('⑤ 注册侧栏导航', !!(nav && nav.data && nav.data.path === '/model-
 check('⑥ 注册 ⌘K 命令', !!(palette && palette.data && typeof palette.data.run === 'function'))
 
 function collect(node, out) {
-  if (out === undefined) out = { text: [], buttons: [] }
+  if (out === undefined) out = { text: [], buttons: [], inputs: [] }
   if (node == null || node === false) return out
   if (Array.isArray(node)) { for (const n of node) collect(n, out); return out }
   if (typeof node === 'string' || typeof node === 'number') { out.text.push(String(node)); return out }
   if (typeof node === 'object' && typeof node.type === 'function') { collect(node.type(node.props), out); return out }
   if (typeof node === 'object' && node.type === 'button') out.buttons.push(node)
+  if (typeof node === 'object' && node.type === 'input') out.inputs.push(node)
   if (node && node.props) collect(node.props.children, out)
   return out
 }
@@ -134,6 +145,55 @@ check('⑬ 点 24 小时后按 hours=24 取 /summary 与 /perf',
       globalThis.__calls.includes('/summary?hours=24') && globalThis.__calls.includes('/perf?hours=24&group=provider_model'),
       JSON.stringify(globalThis.__calls))
 check('⑭ 副标题显示最近 24 小时', page24.includes('最近 24 小时'), page24.slice(0, 60))
+
+// Settings ▸ Plugins 页（ctx.registerSettingsPage）
+const settingsPage = settingsPages[0]
+check('⑮ 注册 Settings ▸ Plugins 页', !!(settingsPage && settingsPage.title === '模型对账' && typeof settingsPage.render === 'function'),
+      JSON.stringify(settingsPage && { id: settingsPage.id, title: settingsPage.title }))
+
+function renderSettings() {
+  if (reactStub.__resetHookCursor) reactStub.__resetHookCursor()
+  let el = settingsPage.render()
+  if (el && typeof el.type === 'function') el = el.type(el.props)
+  return collect(el)
+}
+
+reactStub.__resetHooks()
+let sv = renderSettings()
+const spage = sv.text.join(' ')
+check('⑯ 设置页渲染：保留天数 / 清理区 / 初始值 30',
+      spage.includes('保留天数') && spage.includes('清理旧记录') && spage.includes('立即清理')
+      && sv.inputs.some(i => i.props && String(i.props.value) === '30'), spage.slice(0, 160))
+
+// 改值并保存 → PUT /settings
+const input = sv.inputs[0]
+if (input && input.props && typeof input.props.onChange === 'function') input.props.onChange({ target: { value: '45' } })
+sv = renderSettings()
+const saveBtn = sv.buttons.find(b => b.props && b.props.children === '保存')
+check('⑰ 有「保存」按钮', !!saveBtn, JSON.stringify(sv.buttons.map(b => b.props && b.props.children)))
+globalThis.__restCalls.length = 0
+if (saveBtn) saveBtn.props.onClick()
+await new Promise(resolve => setTimeout(resolve, 5))
+const putCall = globalThis.__restCalls.find(c => c.path === '/settings' && c.opts && c.opts.method === 'PUT')
+check('⑱ 保存走 PUT /settings {retention_days:45}',
+      !!(putCall && putCall.opts.body && putCall.opts.body.retention_days === 45), JSON.stringify(putCall))
+sv = renderSettings()
+check('⑲ 保存后有成功提示', sv.text.join(' ').includes('已保存：保留 45 天'), sv.text.join(' ').slice(-80))
+
+// 清理：两步确认 → POST /maintenance/prune
+const pruneBtn = sv.buttons.find(b => b.props && b.props.children === '立即清理')
+check('⑳ 有「立即清理」按钮', !!pruneBtn, JSON.stringify(sv.buttons.map(b => b.props && b.props.children)))
+if (pruneBtn) pruneBtn.props.onClick()
+sv = renderSettings()
+const confirmBtn = sv.buttons.find(b => b.props && typeof b.props.children === 'string' && b.props.children.startsWith('确认清理'))
+check('㉑ 第一次点击进入确认态', !!confirmBtn, JSON.stringify(sv.buttons.map(b => b.props && b.props.children)))
+globalThis.__restCalls.length = 0
+if (confirmBtn) confirmBtn.props.onClick()
+await new Promise(resolve => setTimeout(resolve, 5))
+const pruneCall = globalThis.__restCalls.find(c => c.path === '/maintenance/prune' && c.opts && c.opts.method === 'POST')
+check('㉒ 确认后 POST /maintenance/prune', !!pruneCall, JSON.stringify(pruneCall))
+sv = renderSettings()
+check('㉓ 清理后有结果提示', sv.text.join(' ').includes('已清理 3 条'), sv.text.join(' ').slice(-100))
 const failed = results.filter(r => !r.ok).map(r => r.name)
 console.log('')
 console.log(failed.length ? 'FAILED: ' + failed.join(', ') : 'DESKTOP: PASS')

@@ -2,8 +2,10 @@
  * model-audit —— 桌面半：模型对账概览（纯 ESM、无构建、无 JSX）。
  *
  * 对账信息量比底部芯片大，所以使用 rail 页面（ROUTES_AREA + SIDEBAR_NAV_AREA）；
- * 这不代表 1.0 不显示插件 statusbar。数据全部来自本插件已有 REST：
- *   GET /api/plugins/model-audit/{health,summary,perf}
+ * 这不代表 1.0 不显示插件 statusbar。另向 Settings ▸ Plugins 注册「模型对账」设置页
+ * （ctx.registerSettingsPage：保留天数 + 立即清理）。数据全部来自本插件已有 REST：
+ *   GET /api/plugins/model-audit/{health,summary,perf,settings}
+ *   PUT /settings、POST /maintenance/prune
  * 不新增后端契约，也不改 agent 半的采集逻辑。
  */
 import {
@@ -61,7 +63,9 @@ const S = {
   td: { padding: '7px 8px', borderBottom: '1px solid var(--ui-stroke-tertiary)', color: 'var(--ui-text-secondary)', verticalAlign: 'top' },
   tdNum: { padding: '7px 8px', borderBottom: '1px solid var(--ui-stroke-tertiary)', color: 'var(--ui-text-primary)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
   footnote: { fontSize: '11px', lineHeight: '16px', color: 'var(--ui-text-quaternary)' },
-  footer: { display: 'flex', justifyContent: 'space-between', gap: '12px', marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid var(--ui-stroke-tertiary)', fontSize: '11px', color: 'var(--ui-text-quaternary)' }
+  footer: { display: 'flex', justifyContent: 'space-between', gap: '12px', marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid var(--ui-stroke-tertiary)', fontSize: '11px', color: 'var(--ui-text-quaternary)' },
+  settingsPage: { height: '100%', minHeight: 0, overflowY: 'auto', boxSizing: 'border-box', padding: '24px 28px 28px', display: 'flex', flexDirection: 'column', gap: '18px', color: 'var(--ui-text-secondary)' },
+  input: { width: '112px', padding: '6px 8px', fontSize: '13px', lineHeight: '18px', borderRadius: '6px', border: '1px solid var(--ui-stroke-secondary)', background: 'var(--ui-bg-primary)', color: 'var(--ui-text-primary)' }
 }
 
 function fmt(n) {
@@ -312,11 +316,134 @@ function OverviewPage() {
   ] })
 }
 
+function useSettings() {
+  return useQuery({
+    queryKey: [ID, 'settings'],
+    queryFn: async () => await rest('/settings'),
+    staleTime: 30_000,
+    retry: 1
+  })
+}
+
+/** Settings ▸ Plugins 页：保留天数（PUT /settings）+ 手动清理（POST /maintenance/prune）。
+ *  不新增后端契约/状态文件：全部走已有 REST，rail 对账页不受影响。 */
+function SettingsPage() {
+  const query = useSettings()
+  const data = query.data
+  const [days, setDays] = useState(null)
+  const [busy, setBusy] = useState(null)
+  const [confirmPrune, setConfirmPrune] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const value = days != null ? days : String(data && data.retention_days != null ? data.retention_days : '')
+  const initialized = !data || data.initialized !== false
+  const refresh = () => { void queryClient.invalidateQueries({ queryKey: [ID, 'settings'] }) }
+
+  const header = jsxs('div', { children: [
+    jsx('h1', { style: S.title, children: '模型对账' }),
+    jsx('p', { style: S.subtitle, children: '留存天数与手动清理 · 模型对账插件设置' })
+  ] })
+
+  if (query.isError && !data) {
+    return jsxs('div', { style: S.settingsPage, children: [header, jsx(ErrorState, {
+      title: '读取设置失败',
+      description: String((query.error && query.error.message) || query.error || '后端不可达'),
+      children: jsx(Button, { variant: 'outline', size: 'sm', onClick: refresh, children: '重试' })
+    })] })
+  }
+  if (!data && query.isPending) {
+    return jsxs('div', { style: S.settingsPage, children: [header, jsx('p', { style: S.footnote, children: '加载中…' })] })
+  }
+
+  const save = async () => {
+    const n = Number(value)
+    if (!Number.isInteger(n) || n < 1 || n > 3650) {
+      setNotice({ kind: 'err', text: '保留天数需为 1–3650 的整数' })
+      return
+    }
+    setBusy('save'); setNotice(null)
+    try {
+      const res = await rest('/settings', { method: 'PUT', body: { retention_days: n }, timeoutMs: 15_000 })
+      const saved = res && res.retention_days != null ? String(res.retention_days) : String(n)
+      setDays(saved)
+      setNotice({ kind: 'ok', text: `已保存：保留 ${saved} 天` })
+      refresh()
+      void queryClient.invalidateQueries({ queryKey: [ID, 'overview'] })
+    } catch (err) {
+      setNotice({ kind: 'err', text: `保存失败：${String((err && err.message) || err || '后端不可达')}` })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const prune = async () => {
+    setConfirmPrune(false); setBusy('prune'); setNotice(null)
+    try {
+      const res = await rest('/maintenance/prune', { method: 'POST', body: {}, timeoutMs: 20_000 })
+      setNotice({ kind: 'ok', text: `已清理 ${fmt(res && res.deleted)} 条早于保留天数的记录` })
+      refresh()
+      void queryClient.invalidateQueries({ queryKey: [ID, 'overview'] })
+    } catch (err) {
+      setNotice({ kind: 'err', text: `清理失败：${String((err && err.message) || err || '后端不可达')}` })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return jsxs('div', { style: S.settingsPage, 'data-slot': 'model-audit-settings', children: [
+    header,
+    !initialized
+      ? jsx('p', { style: S.footnote, children: '对账库尚未初始化：先启动一次 agent 进程（桌面端 / 网关 / CLI）后由 agent 半建库。' })
+      : null,
+    jsxs('div', { style: S.section, children: [
+      jsx('h2', { style: S.sectionTitle, children: '保留天数' }),
+      jsx('p', { style: S.footnote, children: '只作清理参数（1–3650 天），不会自动删除；只有在下面点「立即清理」才删除早于该天数的记录。' }),
+      jsxs('div', { style: S.toolbar, children: [
+        jsx('input', {
+          type: 'number', min: 1, max: 3650, step: 1, value,
+          'aria-label': '保留天数',
+          style: S.input,
+          disabled: busy !== null,
+          onChange: event => { setDays(event && event.target ? String(event.target.value) : ''); setNotice(null) }
+        }, 'retention-days'),
+        jsx(Button, {
+          variant: 'outline', size: 'xs',
+          onClick: () => void save(),
+          disabled: busy !== null,
+          children: busy === 'save' ? '保存中…' : '保存'
+        }, 'save')
+      ] })
+    ] }),
+    jsxs('div', { style: S.section, children: [
+      jsx('h2', { style: S.sectionTitle, children: '清理旧记录' }),
+      jsx('p', { style: S.footnote, children: '删除早于保留天数的对账记录（不可恢复）。只清调用记录与 HTTP 错误明细，不改采集逻辑。' }),
+      confirmPrune
+        ? jsxs('div', { style: S.toolbar, children: [
+            jsx(Button, {
+              variant: 'outline', size: 'xs',
+              onClick: () => void prune(),
+              disabled: busy !== null,
+              children: busy === 'prune' ? '清理中…' : `确认清理（删除早于 ${value || '—'} 天的记录）`
+            }, 'prune-confirm'),
+            jsx(Button, { variant: 'ghost', size: 'xs', onClick: () => setConfirmPrune(false), disabled: busy !== null, children: '取消' }, 'prune-cancel')
+          ] })
+        : jsx(Button, {
+            variant: 'outline', size: 'xs',
+            onClick: () => { setConfirmPrune(true); setNotice(null) },
+            disabled: busy !== null,
+            children: '立即清理'
+          }, 'prune')
+    ] }),
+    notice
+      ? jsx('p', { style: S.footnote, 'data-slot': 'model-audit-settings-notice', children: notice.text })
+      : null
+  ] })
+}
+
 export default {
   id: ID,
   name: '模型对账',
   register(ctx) {
-    rest = path => ctx.rest(path)
+    rest = (path, opts) => ctx.rest(path, opts)
     ctx.register({
       id: 'audit-page',
       area: ROUTES_AREA,
@@ -339,5 +466,15 @@ export default {
         run: () => host.navigate('/model-audit')
       }
     })
+    // Settings ▸ Plugins 统一入口（v1.0.x 桌面）：老宿主没有 registerSettingsPage 就跳过
+    if (typeof ctx.registerSettingsPage === 'function') {
+      ctx.registerSettingsPage({
+        id: 'settings',
+        title: '模型对账',
+        icon: 'pulse',
+        order: 50,
+        render: () => jsx(SettingsPage, {})
+      })
+    }
   }
 }
