@@ -160,6 +160,7 @@ async def perf(days: int = Query(7), hours: Optional[int] = Query(None),
     if db is None:
         return {"window": {"days": days if not hours else None, "hours": hours, "calls": 0,
                            "since": None, "truncated": False},
+                "tok_s": {"e2e_avg": None, "gen_avg": None, "samples": 0},
                 "group": group, "groups": [], "current": [], "initialized": False,
                 "cached": False}
     key = (str(db), days, hours, group, profile)

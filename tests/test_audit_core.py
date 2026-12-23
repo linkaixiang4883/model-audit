@@ -657,9 +657,20 @@ g1 = next(g for g in perf["groups"] if g["key"] == "provA · m1")
 check("㉔ 首字 p50", abs((g1["ttfb"]["p50"] or 0) - 1.0) < 1e-6, g1["ttfb"])
 check("㉔ 吞吐 e2e p50 = out/dur", abs((g1["tok_s"]["e2e_p50"] or 0) - 50.0) < 1e-6, g1["tok_s"])
 check("㉔ 生成吞吐 = out/(dur-ttfb)", abs((g1["tok_s"]["gen_p50"] or 0) - 100.0) < 1e-6, g1["tok_s"])
+check("㉔ 平均端到端吞吐 e2e_avg = Σout/Σdur", abs((g1["tok_s"].get("e2e_avg") or 0) - 50.0) < 1e-6, g1["tok_s"])
+check("㉔ 平均生成吞吐 gen_avg = Σout/Σ(dur-ttfb)", abs((g1["tok_s"].get("gen_avg") or 0) - 100.0) < 1e-6, g1["tok_s"])
+check("㉔ 分组吞吐样本数", g1["tok_s"].get("samples") == 5, g1["tok_s"])
 check("㉔ 慢调用率", g1["slow"]["dur_over_30s"] == 0.0, g1["slow"])
+check("㉔ 窗口整体平均吞吐 = Σout/Σdur（6 样本）",
+      abs((perf.get("tok_s", {}).get("e2e_avg") or 0) - 31.8) < 0.05
+      and abs((perf.get("tok_s", {}).get("gen_avg") or 0) - 50.0) < 0.05
+      and perf.get("tok_s", {}).get("samples") == 6, perf.get("tok_s"))
 cur = {c["provider"]: c for c in perf["current"]}
 check("㉔ 当前 model = 最近一条的 model", cur["provA"]["model"] == "m2", cur.get("provA"))
+check("㉔ 当前模型带平均吞吐（m2: out200/dur12/ttfb3）",
+      (cur["provA"].get("tok_s") or {}).get("e2e_avg") == 16.7
+      and (cur["provA"].get("tok_s") or {}).get("gen_avg") == 22.2
+      and (cur["provA"].get("tok_s") or {}).get("samples") == 1, cur["provA"].get("tok_s"))
 check("㉔ finish 分布", abs((g1["finish"].get("stop") or 0) - 1.0) < 1e-9, g1["finish"])
 check("㉔ 分组排序按调用量降序", [g["calls"] for g in perf["groups"]] ==
       sorted([g["calls"] for g in perf["groups"]], reverse=True))

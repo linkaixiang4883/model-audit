@@ -215,6 +215,13 @@ check("性能：默认分组 provider_model", perf_body.get("group") == "provide
       perf_body.get("group"))
 check("性能：至少有 1 组", len(perf_body.get("groups") or []) >= 1,
       str(perf_body.get("groups"))[:200])
+check("性能：整体平均吞吐 tok_s 字段齐全",
+      {"e2e_avg", "gen_avg", "samples"} <= set(perf_body.get("tok_s") or {}),
+      perf_body.get("tok_s"))
+check("性能：分组与当前模型都带 tok_s",
+      all({"e2e_avg", "gen_avg", "samples"} <= set(g.get("tok_s") or {}) for g in perf_body["groups"])
+      and all({"e2e_avg", "gen_avg", "samples"} <= set(c.get("tok_s") or {}) for c in (perf_body.get("current") or [])),
+      str(perf_body.get("current"))[:200])
 check("性能：非法 group → 400", client.get(P, params={"group": "nope"}).status_code == 400)
 check("性能：days 越界 → 400", client.get(P, params={"days": 0}).status_code == 400)
 r = client.get(P, params={"hours": 1, "group": "provider"})

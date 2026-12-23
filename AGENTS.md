@@ -36,6 +36,7 @@ hermes plugins validate .
 - **状态分层**：库内 `status` 只有 `ok` / `mismatch` / `no_signal` 三个事实态；`approved` / `new_route` / `body_only` / `body_mismatch` / `no_attestation` 是查询期按「内置标准 → 认可表 → 体证层」算出的展示态，原始记录只增不改。`no_signal` 不等于异常。
 - **库与诊断**：`$HERMES_HOME/plugin-data/model-audit/model_audit.db`（`shared_home()` 用进程级 home，保证 agent 半与后端半解析到同一处）；同目录诊断文件 `capture-debug.jsonl`（512 KB 上限，留最近 300 行）。
 - **设置页**：桌面半向 Settings ▸ Plugins 注册「模型对账」（`ctx.registerSettingsPage`），调已有 `GET/PUT /settings` 与 `POST /maintenance/prune`（保留天数 1–3650；清理两步确认；旧宿主无该 API 自动跳过）——无新后端契约、无插件状态文件。
+- **平均吞吐 tok/s**：`perf_summary` 每组 `tok_s` = `e2e_p50` / `gen_p50` / `e2e_avg` / `gen_avg` / `samples`（avg 是加权平均：`e2e_avg = Σout/Σdur`（对齐 Hermes 状态栏 `tokens_per_s`）、`gen_avg = Σout/Σ(dur−ttfb)`；样本 = `output_tokens ≥ 10` 且有 duration）；响应顶层 `tok_s` 是窗口整体，`current[]` 每项也带 `tok_s`；桌面 rail 页概览「平均 tok/s」卡与「当前模型性能」列消费它（`/perf` 60s 缓存）。
 - **排「无信号」**：先只读查 `meta.patch_ok`（`1` = 钩子装上）、`calls` 行数是否在涨，再看 `capture-debug.jsonl` 的 `resp` / `hook` 行；压缩后整片无信号先查懒解析是否失效。
 - **已知限制**：依赖内部符号 `agent.served_model.install_served_model_capture`，`validate` 会报 `⚠ private core imports`（警告不拦截，登记见主仓 §11.3），符号消失只降级为「无信号」；`BUILTIN_RULES` 是代码常量、UI 只读，增改要改代码并在发布时 bump；`opencode-go` / `commandcode` 结构性无自证（body 是别名回声），只标 `no_attestation`、只能记调用/用量/耗时；清理只有手动 `prune`（`retention_days` 仅作显示/清理参数），无自动清理。
 - 判定顺序、认可规则、两层证据与接口参数见技能 `model-audit`，本节不抄第二份。
@@ -48,6 +49,7 @@ hermes plugins validate .
 - 不读取、不打印、不提交任何密钥；key 由用户写入 `$HERMES_HOME/.env`，模型 provider 走框架凭据。
 - 状态只写 `$HERMES_HOME/plugin-data/model-audit/`（或文档写明的缓存目录），不写本仓库。
 - 改代码/文档后跑对应测试与 `hermes plugins validate .`；改插件文件后重算 `AGENT-INSTALL.md` 附录 A 哈希。
+- **Git 流程（按项目约定走本地开发流程；`git-workflow` 2.1.0 §0 以项目 AGENTS 为准）**：`main` 是稳定线、`dev` 是本地开发线（不推远端、不开 PR、不用 worktree）；日常提交落 `dev`；发版须用户口令「走git流程发版」→ `merge --squash dev` 到 `main` 一个 release 提交（五处版本 + CHANGELOG 转正 + 哈希重算）→ `git diff dev --stat` 验空 → `dev reset --hard main` → 只推 `origin main`；**不打 tag**（技能 §3 示例里的 annotated tag 不适用本仓）。冲突时以本条为准；完整步骤见主仓 `hermes-plugins` 的 `AGENTS.md` §4 / §7.4。
 - **发版红线（2026-12-09）**：任何 `version` bump、`main` 更新、`git push`、公开发布前，必须先听到用户说「走git流程发版」；「开整」「重启好了」「改页面 / 加图表 / 修 bug」都不是授权。未批准只改 `dev` / 工作区并跑测试。
 - `CHANGELOG.md` 的 `## [Unreleased]` 记录改动；版本号只在发布时统一 bump。
 - 全仓 LF；不提交 `__pycache__/`、`data/`、`.venv/`。

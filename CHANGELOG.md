@@ -4,6 +4,12 @@
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)；**版本真源是 `plugin.yaml` 的 `version`**，本文件与它同步。
 小节标题保持英文（Added / Changed / Fixed / Removed / Security），条目用中文。
 
+## [0.10.0] - 2026-12-23
+
+### Added
+
+- 性能聚合新增**平均吞吐 tok/s**：`GET /perf` 每组 `tok_s` 增加 `e2e_avg` / `gen_avg` / `samples`，响应顶层新增窗口整体 `tok_s`，`current` 每项也带 `tok_s`；平均值用加权口径（`e2e_avg = Σoutput_tokens/Σduration`，对齐 Hermes 状态栏 `tokens_per_s`；`gen_avg = Σoutput_tokens/Σ(duration−ttfb)`），只用 `output_tokens ≥ 10` 的样本。桌面 rail 页：概览新增「平均 tok/s」卡（显示生成阶段 tok/s 与样本数），「当前模型性能」表新增「平均 tok/s」列。
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

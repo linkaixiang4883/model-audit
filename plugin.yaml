@@ -1,5 +1,5 @@
 name: model-audit
-version: 0.9.0
+version: 0.10.0
 description: "模型对账：逐次记录请求 alias 与上游实际返回的 model / 路由端点；桌面 rail 对账页（/model-audit，24 小时 / 7 天 / 30 天窗口）+ REST API 比对 + 认可绿标 + 手动清理（防上游掉包）；仪表盘页面已下线。结构性无自证的 provider（如 commandcode / opencode-go）单列「◌ 无自证」，可追溯 trace id；桌面页含 TTFT / 总耗时 p50/p95 竖向柱状对比图。"
 author: user
 kind: standalone

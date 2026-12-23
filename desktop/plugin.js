@@ -93,6 +93,11 @@ function fmtSec(value) {
   return Number.isFinite(n) ? `${n.toFixed(2)}s` : '—'
 }
 
+function fmtTps(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n.toFixed(1) : '—'
+}
+
 const WINDOWS = [
   { id: '24h', label: '24 小时', query: 'hours=24' },
   { id: '7d', label: '7 天', query: 'days=7' },
@@ -260,11 +265,13 @@ function OverviewPage() {
 
   const aliasRows = (summary && summary.by_alias) || []
   const currentRows = (perf && perf.current) || []
+  const tps = (perf && perf.tok_s) || {}
   const cards = [
     { label: '调用总数', value: fmt(totals.calls), hint: `库内共 ${fmt(health && health.rows)} 条` },
     { label: '对账异常', value: fmt(anomalyCount(totals)), hint: `mismatch ${fmt(totals.mismatch)} · 新路由 ${fmt(totals.new_route)}` },
     { label: '无自证', value: fmt(totals.no_signal), hint: '结构性无自证 provider' },
-    { label: 'HTTP 错误', value: fmt(errors.total), hint: `错误率 ${errors.rate == null ? '—' : `${Math.round(Number(errors.rate) * 1000) / 10}%`}` }
+    { label: 'HTTP 错误', value: fmt(errors.total), hint: `错误率 ${errors.rate == null ? '—' : `${Math.round(Number(errors.rate) * 1000) / 10}%`}` },
+    { label: '平均 tok/s', value: fmtTps(tps.e2e_avg), hint: `生成阶段 ${fmtTps(tps.gen_avg)} tok/s · ${fmt(tps.samples)} 样本 · 含 TTFT` }
   ]
 
   return jsxs('div', { style: S.page, 'data-slot': 'model-audit-page', children: [
@@ -298,13 +305,19 @@ function OverviewPage() {
               jsx('th', { style: S.th, children: 'provider · model' }),
               jsx('th', { style: { ...S.th, textAlign: 'right' }, children: '调用' }),
               jsx('th', { style: { ...S.th, textAlign: 'right' }, children: 'TTFB p95' }),
-              jsx('th', { style: { ...S.th, textAlign: 'right' }, children: '耗时 p95' })
+              jsx('th', { style: { ...S.th, textAlign: 'right' }, children: '耗时 p95' }),
+              jsx('th', { style: { ...S.th, textAlign: 'right' }, children: '平均 tok/s' })
             ] }) }),
             jsx('tbody', { children: currentRows.slice(0, 8).map((row, index) => jsx('tr', { children: [
               jsx('td', { style: S.td, children: `${row.provider || '—'} · ${row.model || '—'}` }),
               jsx('td', { style: S.tdNum, children: fmt(row.calls) }),
               jsx('td', { style: S.tdNum, children: row.ttfb_p95 == null ? '—' : `${row.ttfb_p95}s` }),
-              jsx('td', { style: S.tdNum, children: row.dur_p95 == null ? '—' : `${row.dur_p95}s` })
+              jsx('td', { style: S.tdNum, children: row.dur_p95 == null ? '—' : `${row.dur_p95}s` }),
+              jsx('td', {
+                style: S.tdNum,
+                title: row.tok_s ? `端到端 ${fmtTps(row.tok_s.e2e_avg)} · 生成阶段 ${fmtTps(row.tok_s.gen_avg)} tok/s（${fmt(row.tok_s.samples)} 样本）` : undefined,
+                children: fmtTps(row.tok_s && row.tok_s.e2e_avg)
+              })
             ] }, `${row.provider}-${row.model}-${index}`)) })
           ] })
         : jsx('p', { style: S.footnote, children: '还没有可聚合的性能样本。' })

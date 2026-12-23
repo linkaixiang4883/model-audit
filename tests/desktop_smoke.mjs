@@ -36,13 +36,15 @@ const SUMMARY = { initialized: true,
             body_only: 0, no_signal: 2, no_attestation: 0 },
   by_alias: [{ alias: 'deepseek-v4.1-flash', calls: 8, anomalies: 1, routes: 2 }] };
 const PERF = { initialized: true, errors: { total: 1, rate: 0.1, by_status: { '429': 1 } },
+  tok_s: { e2e_avg: 31.8, gen_avg: 50.0, samples: 24 },
   groups: [
     { key: 'opendesign · deepseek-v4.1-flash', provider: 'opendesign', calls: 8,
       ttfb: { p50: 0.82, p95: 3.2, n: 8 }, duration: { p50: 4.1, p95: 9.1, n: 8 } },
     { key: 'opencode-go · deepseek-v4.1-flash-eco', provider: 'opencode-go', calls: 4,
       ttfb: { p50: 1.45, p95: 2.8, n: 4 }, duration: { p50: 7.2, p95: 12.4, n: 4 } }
   ],
-  current: [{ provider: 'opendesign', model: 'deepseek-v4.1-flash', calls: 8, ttfb_p95: 3.2, dur_p95: 9.1 }] };
+  current: [{ provider: 'opendesign', model: 'deepseek-v4.1-flash', calls: 8, ttfb_p95: 3.2, dur_p95: 9.1,
+              tok_s: { e2e_avg: 42.5, gen_avg: 61.2, samples: 7 } }] };
 const HEALTH = { initialized: true, rows: 10, last_row_ts: Math.floor(Date.now() / 1000) - 60,
   meta: { patch_ok: '1' }, db_path: '<test>/model_audit.db' };
 export function useQuery(opts) {
@@ -194,6 +196,13 @@ const pruneCall = globalThis.__restCalls.find(c => c.path === '/maintenance/prun
 check('㉒ 确认后 POST /maintenance/prune', !!pruneCall, JSON.stringify(pruneCall))
 sv = renderSettings()
 check('㉓ 清理后有结果提示', sv.text.join(' ').includes('已清理 3 条'), sv.text.join(' ').slice(-100))
+
+// 平均 tok/s 指标：概览卡（整体）+ 当前模型性能表列
+check('㉔ 概览卡显示平均 tok/s（31.8 · 生成阶段 50.0 · 24 样本）',
+      page.includes('平均 tok/s') && page.includes('31.8') && page.includes('生成阶段 50.0 tok/s')
+      && page.includes('24 样本'), page.slice(0, 700))
+check('㉕ 当前模型性能表显示平均 tok/s 列（42.5）',
+      page.includes('42.5'), page.slice(-320))
 const failed = results.filter(r => !r.ok).map(r => r.name)
 console.log('')
 console.log(failed.length ? 'FAILED: ' + failed.join(', ') : 'DESKTOP: PASS')

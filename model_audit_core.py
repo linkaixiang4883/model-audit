@@ -1022,6 +1022,11 @@ def _perf_key(row: Dict[str, Any], group: str) -> str:
     return f"{provider} · {row.get('requested_model') or '(unknown)'}"
 
 
+def _ratio(num: float, den: float) -> Optional[float]:
+    """加权平均（Σ分子 / Σ分母），保留 1 位；分母为 0/负 → None。"""
+    return round(num / den, 1) if den > 0 else None
+
+
 def perf_summary(path: Optional[Path], *, days: int = 7, hours: Optional[int] = None,
                  group: str = "provider_model", profile: Optional[str] = None) -> Dict[str, Any]:
     """性能聚合：窗口内按 group 统计 TTFT / 时长 / 吞吐 / 慢调用 / finish 分布 + 每 provider 最近 alias。
@@ -1047,11 +1052,16 @@ def perf_summary(path: Optional[Path], *, days: int = 7, hours: Optional[int] = 
             err_rows = [dict(r) for r in conn.execute(
                 "SELECT ts, status, provider FROM http_errors WHERE ts >= ?", (cutoff,))]
     buckets: Dict[str, Dict[str, Any]] = {}
+    # 窗口整体平均吞吐（对齐 Hermes `_api_latency_history`/`_api_output_history` 的
+    # `tokens_per_s` 口径：Σoutput_tokens / Σapi_duration，含 TTFT；只用 >=10 token 的样本）
+    _ov = {"e2e_num": 0.0, "e2e_den": 0.0, "gen_num": 0.0, "gen_den": 0.0, "n": 0}
     for r in rows:
         key = _perf_key(r, group)
         b = buckets.setdefault(key, {"key": key, "calls": 0, "ttfb": [], "dur": [],
                                      "tok": [], "gen": [], "in": [], "out": [],
                                      "finish": {}, "slow_dur": 0, "slow_ttfb": 0,
+                                     "_e2e_num": 0.0, "_e2e_den": 0.0,
+                                     "_gen_num": 0.0, "_gen_den": 0.0, "_tok_n": 0,
                                      "last_ts": 0.0, "_sample": r})
         b["calls"] += 1
         b["_sample"] = r
@@ -1071,10 +1081,15 @@ def perf_summary(path: Optional[Path], *, days: int = 7, hours: Optional[int] = 
             b["out"].append(float(out))
             # 吞吐只用 >=10 token 的样本（太短噪声极大）
             if out >= 10 and dur and float(dur) > 0:
-                b["tok"].append(float(out) / float(dur))
-                gen = float(dur) - float(ttfb or 0)
+                _o, _d = float(out), float(dur)
+                b["tok"].append(_o / _d)
+                b["_e2e_num"] += _o; b["_e2e_den"] += _d; b["_tok_n"] += 1
+                _ov["e2e_num"] += _o; _ov["e2e_den"] += _d; _ov["n"] += 1
+                gen = _d - float(ttfb or 0)
                 if gen > 0.05:
-                    b["gen"].append(float(out) / gen)
+                    b["gen"].append(_o / gen)
+                    b["_gen_num"] += _o; b["_gen_den"] += gen
+                    _ov["gen_num"] += _o; _ov["gen_den"] += gen
         fr = str(r.get("finish_reason") or "unknown")
         b["finish"][fr] = b["finish"].get(fr, 0) + 1
         b["last_ts"] = max(b["last_ts"], float(r.get("ts_start") or 0))
@@ -1093,7 +1108,10 @@ def perf_summary(path: Optional[Path], *, days: int = 7, hours: Optional[int] = 
             "share": round(b["calls"] / total, 3) if total else 0.0,
             "ttfb": _stats(b["ttfb"]),
             "duration": _stats(b["dur"]),
-            "tok_s": {"e2e_p50": _pctl(b["tok"], 0.5), "gen_p50": _pctl(b["gen"], 0.5)},
+            "tok_s": {"e2e_p50": _pctl(b["tok"], 0.5), "gen_p50": _pctl(b["gen"], 0.5),
+                       "e2e_avg": _ratio(b["_e2e_num"], b["_e2e_den"]),
+                       "gen_avg": _ratio(b["_gen_num"], b["_gen_den"]),
+                       "samples": b["_tok_n"]},
             "tokens": {"in_avg": round(sum(b["in"]) / len(b["in"]), 1) if b["in"] else None,
                        "out_avg": round(sum(b["out"]) / len(b["out"]), 1) if b["out"] else None},
             "slow": {"ttfb_over_10s": round(b["slow_ttfb"] / b["calls"], 3),
@@ -1120,12 +1138,26 @@ def perf_summary(path: Optional[Path], *, days: int = 7, hours: Optional[int] = 
         tt = [float(x["ttfb_s"]) for x in subset if x.get("ttfb_s") is not None]
         du = [float(x["duration_s"]) for x in subset if x.get("duration_s") is not None]
         ot = [float(x["output_tokens"]) for x in subset if x.get("output_tokens") is not None]
+        # 当前模型子集的平均吞吐（同一口径：Σout/Σdur、Σout/Σ(dur-ttfb)）
+        c_num = c_den = cg_num = cg_den = 0.0
+        c_n = 0
+        for x in subset:
+            xo, xd = x.get("output_tokens"), x.get("duration_s")
+            if xo is None or xd is None or float(xo) < 10 or float(xd) <= 0:
+                continue
+            xo_f, xd_f = float(xo), float(xd)
+            c_num += xo_f; c_den += xd_f; c_n += 1
+            xg = xd_f - float(x.get("ttfb_s") or 0)
+            if xg > 0.05:
+                cg_num += xo_f; cg_den += xg
         current.append({"provider": prov, "model": model, "calls": len(subset),
                         "provider_calls": prov_calls.get(prov, 0),
                         "share": round(len(subset) / prov_calls[prov], 3) if prov_calls.get(prov) else 0.0,
                         "ttfb_p50": _pctl(tt, 0.5), "ttfb_p95": _pctl(tt, 0.95),
                         "dur_p50": _pctl(du, 0.5), "dur_p95": _pctl(du, 0.95),
                         "out_avg": round(sum(ot) / len(ot), 1) if ot else None,
+                        "tok_s": {"e2e_avg": _ratio(c_num, c_den), "gen_avg": _ratio(cg_num, cg_den),
+                                  "samples": c_n},
                         "last_ts": float(r.get("ts_start") or 0)})
     current.sort(key=lambda c: -c["calls"])
     err_by_status: Dict[str, int] = {}
@@ -1148,4 +1180,7 @@ def perf_summary(path: Optional[Path], *, days: int = 7, hours: Optional[int] = 
     }
     return {"window": {"days": None if hours else days, "hours": hours, "calls": total,
                        "since": cutoff, "truncated": truncated},
+            "tok_s": {"e2e_avg": _ratio(_ov["e2e_num"], _ov["e2e_den"]),
+                       "gen_avg": _ratio(_ov["gen_num"], _ov["gen_den"]),
+                       "samples": _ov["n"]},
             "group": group, "groups": groups, "current": current, "errors": errors}
